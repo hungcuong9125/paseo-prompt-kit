@@ -21,7 +21,9 @@
   rewrite has run. The record holds until the next rewrite replaces it (not across a
   client reload); a rewrite that failed or returned nothing leaves the Composer untouched.
   Send clears the Composer when it still holds text this sheet wrote into it or found
-  there; an edit the user made is kept, and the record survives the send.
+  there; an edit the user made is kept, and the record survives the send. On desktop,
+  once a rewrite is recorded the single-action pill presents its action and the swap
+  entry in one menu (an extra tap before each rewrite until the client reloads).
 - **Rewrite resilience on mobile**: the daemon archives each run's verdict under the run's
   `requestId`, and the sheet races the `rewrite` response against a poll of that archive —
   a response lost on the phone↔relay path still delivers, and a verdict from any other run
