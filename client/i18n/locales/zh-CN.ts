@@ -183,6 +183,7 @@ const zhCN: Record<CatalogKey, string> = {
   "sheet.placeholder.single": "输入提示词，然后按改写",
   "sheet.placeholder.multi": "输入提示词，然后选择一个动作",
   "sheet.note.rewrite": "改写会替换此处文本。发送会把内容交给 agent 并清空 Composer。",
+  "sheet.note.rewriting": "改写通常需要几秒到半分钟，请稍候。",
   "sheet.note.delivered": "已显示上次改写结果——按 Rewrite 可再次改写。",
   "sheet.note.undelivered": "改写已完成，但未能写入输入框——结果已在上方，可直接发送。",
   "sheet.note.restored": "已恢复上次未送达的改写结果。",

@@ -187,6 +187,7 @@ const catalog = {
   "sheet.placeholder.single": "Write the prompt, then press Rewrite",
   "sheet.placeholder.multi": "Write the prompt, then pick an action",
   "sheet.note.rewrite": "Rewrite replaces the text here. Send hands it to the agent and clears the Composer.",
+  "sheet.note.rewriting": "A rewrite usually takes a few seconds up to half a minute.",
   "sheet.note.delivered": "Showing the last rewrite — press Rewrite to run it again.",
   "sheet.note.undelivered": "The rewrite finished but could not be written into the Composer — the result is shown above; use Send to deliver it.",
   "sheet.note.restored": "Restored the last undelivered rewrite.",

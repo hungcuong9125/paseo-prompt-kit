@@ -72,6 +72,21 @@ export function forgetDrafts(): void {
   drafts.clear();
 }
 
+/**
+ * Real-device hosts and IMEs mutate invisible aspects of the Composer text —
+ * trailing whitespace on draft re-attach, NFC/NFD normalization of CJK and
+ * diacritics — without any user keystroke. Every comparison against
+ * Composer/recorded text uses the normalized form, so only a visible
+ * difference counts as a user edit.
+ */
+function sameComposerText(a: string, b: string): boolean {
+  const norm = (s: string): string => {
+    const base = typeof s.normalize === "function" ? s.normalize("NFC") : s;
+    return base.replace(/\s+$/u, "");
+  };
+  return norm(a) === norm(b);
+}
+
 /** Action buttons per row when several actions are enabled. */
 const ACTIONS_PER_ROW = 2;
 /** One grid cell: every cell, filled or empty, takes an equal share of the row. */
@@ -159,12 +174,12 @@ export function createRewriteSheet(locate: ComposerLocator): ComponentType<Plugi
           console.error("[prompt-kit] rewrite delivery skipped: composer unreachable");
           return "lookup";
         }
-        if (lookup.handle.getText() !== expected.current) return "edit-wins"; // the user's edit wins
+        if (!sameComposerText(lookup.handle.getText(), expected.current)) return "edit-wins"; // the user's edit wins
         lookup.handle.replaceText(rewritten);
         // Verify the write landed: a stale handle accepts `replaceText` while
         // the visible Composer keeps the old text. Detecting it here lets the
         // sheet say "the rewrite finished but never reached the Composer".
-        if (lookup.handle.getText() !== rewritten) {
+        if (!sameComposerText(lookup.handle.getText(), rewritten)) {
           console.error("[prompt-kit] rewrite delivery lost: the Composer did not retain the rewrite");
           return "stale-handle";
         }
@@ -359,7 +374,7 @@ export function createRewriteSheet(locate: ComposerLocator): ComponentType<Plugi
       // (the sheet closed first and delivery was lost). The original is on
       // screen and the rewritten text is on record — restore it instead of
       // re-rewriting the same source again.
-      const undelivered = record !== undefined && composerText !== "" && composerText === record.original && composerText !== record.rewritten;
+      const undelivered = record !== undefined && composerText !== "" && sameComposerText(composerText, record.original) && !sameComposerText(composerText, record.rewritten);
       if (lookup.ok && undelivered) {
         lookup.handle.replaceText(record.rewritten);
         expected.current = record.rewritten;
@@ -371,12 +386,12 @@ export function createRewriteSheet(locate: ComposerLocator): ComponentType<Plugi
       else if (undelivered) setNote(t("sheet.note.restored"));
       // The drift guard skipped the auto-rewrite on the delivered rewrite —
       // say so, or the reopen reads as a silent failure.
-      else if (composerText !== "" && composerText === record?.rewritten)
+      else if (composerText !== "" && sameComposerText(composerText, record?.rewritten ?? ""))
         setNote(t("sheet.note.delivered"));
       if (
         lookup.ok &&
         composerText.trim() !== "" &&
-        composerText !== record?.rewritten &&
+        !sameComposerText(composerText, record?.rewritten ?? "") &&
         !undelivered &&
         choices.length === 1
       )
@@ -404,7 +419,9 @@ export function createRewriteSheet(locate: ComposerLocator): ComponentType<Plugi
         }
         const text = lookup?.ok ? lookup.handle.getText() : null;
         const record = readLastRewrite(agentId);
-        const mine = text !== null && (text === value || text === expected.current || text === record?.rewritten);
+        const mine =
+          text !== null &&
+          (sameComposerText(text, value) || sameComposerText(text, expected.current) || (record !== undefined && sameComposerText(text, record.rewritten)));
         if (lookup?.ok && mine) lookup.handle.replaceText("");
         if (mine) expected.current = "";
         remember("");
@@ -499,9 +516,8 @@ export function createRewriteSheet(locate: ComposerLocator): ComponentType<Plugi
         />
         <Text style={text.muted} testID="prompt-kit-sheet-note">
           {busy === "rewriting"
-            ? t("sheet.rewriting")
-            : (note ??
-              (several ? t("sheet.note.multi") : t("sheet.note.rewrite")))}
+            ? t("sheet.note.rewriting")
+            : (note ?? (several ? t("sheet.note.multi") : t("sheet.note.rewrite")))}
         </Text>
         {lastOriginal !== null ? (
           <SettingsCard testID="prompt-kit-sheet-original-block">

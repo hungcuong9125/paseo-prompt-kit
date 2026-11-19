@@ -439,6 +439,29 @@ describe("rewrite sheet with the Composer reachable", () => {
 
   // 动作命名单一规则：动作名一律显示 pack 原文（bundled = 英文、custom = 作者
   // 语言），任何界面语言下不本地化——中文界面同样显示 "General"。
+  // 改写中 note：不镜像按钮文案（按钮已是 改写中…），而是给等待时长预期。
+  it("shows a duration expectation while a rewrite is in flight", async () => {
+    holder.settings = { status: "ready", values: promptKitSettingsSchema.parse({}), revision: "r1" };
+    holder.listActions.mockResolvedValue(actions);
+    let resolveRewrite: (value: { status: "ok"; rewrittenPrompt: string }) => void = () => undefined;
+    holder.rewrite.mockImplementation(
+      () => new Promise((resolve) => { resolveRewrite = resolve; }),
+    );
+    const composer = fakeComposer("abcd");
+    const view = await render(() => ({ ok: true, handle: composer.handle }));
+    expect(view.querySelector('[data-testid="prompt-kit-sheet-note"]')?.textContent).toContain(
+      "half a minute",
+    );
+    // 改写按钮自身镜像进度文案。
+    const rewriteButton = view.querySelector('[data-testid="prompt-kit-sheet-rewrite"]')!;
+    expect(rewriteButton.textContent).toContain("Rewriting");
+    resolveRewrite({ status: "ok", rewrittenPrompt: "improved" });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(field(view).value).toBe("improved");
+  });
+
   it("shows pack-authored action titles in the grid regardless of UI language", async () => {
     holder.settings = {
       status: "ready",
@@ -479,6 +502,65 @@ describe("rewrite sheet with the Composer reachable", () => {
     const second = await render(locate);
     expect(holder.listActions).not.toHaveBeenCalled();
     expect(field(second).placeholder).toBeTruthy();
+  });
+
+  // R1 High 回归：宿主/IME 会在无用户编辑时给 Composer 文本带尾随空白/规范
+  // 化差异——规范化比较后仍视为未编辑，投递正常落地（不再静默跳过好结果）。
+  it("tolerates a host composer that reads back a trailing newline", async () => {
+    holder.settings = { status: "ready", values: promptKitSettingsSchema.parse({}), revision: "r1" };
+    holder.listActions.mockResolvedValue(actions);
+    holder.rewrite.mockResolvedValue({
+      status: "ok", rewrittenPrompt: "improved", model: { provider: "x", model: null, thinkingOptionId: null }, durationMs: 1, modelMs: 1,
+    });
+    holder.send.mockResolvedValue(undefined);
+    const state = { text: "abcd" };
+    const handle = {
+      // 该宿主每次回读都在末尾附加换行（草稿重挂/IME），写入的是干净文本。
+      getText: () => state.text + "\n",
+      replaceText: (next: string) => { state.text = next; },
+      focus: () => {},
+      getInputSnapshot: () => ({ text: state.text }),
+    };
+    const view = await render(() => ({ ok: true, handle }));
+
+    // Auto-rewrite delivers despite the trailing-newline read-back.
+    expect(field(view).value).toBe("improved");
+    expect(state.text).toBe("improved");
+    expect(view.querySelector('[data-testid="prompt-kit-sheet-note"]')?.textContent).not.toContain(
+      "could not be written",
+    );
+    // Send's clear whitelist also matches through the newline.
+    await press(view, "prompt-kit-sheet-send");
+    expect(state.text).toBe("");
+    expect(holder.send).toHaveBeenCalledWith("improved");
+  });
+
+  // R1 同族：宿主带回的尾随换行不得让 drift guard 失效（重开即重写同一源）。
+  it("still skips the auto-rewrite when the delivered text reads back with a trailing newline", async () => {
+    holder.settings = { status: "ready", values: promptKitSettingsSchema.parse({}), revision: "r1" };
+    holder.listActions.mockResolvedValue(actions);
+    holder.rewrite.mockResolvedValue({
+      status: "ok", rewrittenPrompt: "improved", model: { provider: "x", model: null, thinkingOptionId: null }, durationMs: 1, modelMs: 1,
+    });
+    const state = { text: "abcd" };
+    const handle = {
+      getText: () => state.text + "\n",
+      replaceText: (next: string) => { state.text = next; },
+      focus: () => {},
+      getInputSnapshot: () => ({ text: state.text }),
+    };
+    const first = await render(() => ({ ok: true, handle }));
+    expect(holder.rewrite).toHaveBeenCalledTimes(1);
+
+    await act(async () => root?.unmount());
+    container?.remove();
+    holder.listActions.mockResolvedValue(actions);
+    const second = await render(() => ({ ok: true, handle }));
+    // The delivered rewrite is recognized through the newline and not re-run.
+    expect(holder.rewrite).toHaveBeenCalledTimes(1);
+    expect(second.querySelector('[data-testid="prompt-kit-sheet-note"]')?.textContent).toContain(
+      "Showing the last rewrite",
+    );
   });
 
   it("does not rewrite or touch the Composer when it is empty, and X leaves it alone", async () => {
