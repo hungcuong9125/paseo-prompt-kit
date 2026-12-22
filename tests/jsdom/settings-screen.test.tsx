@@ -552,6 +552,228 @@ describe("API endpoint section", () => {
   });
 });
 
+describe("a typed value belongs to the endpoint it was typed for", () => {
+  const GEMINI_FILE = { ...GEMINI, keySource: "secrets_file" };
+  const GROQ_FILE = {
+    ...GEMINI_FILE,
+    id: "groq",
+    label: "Groq",
+    protocol: "openai",
+    baseUrl: "https://api.groq.com/openai/v1",
+    apiKeyEnv: "GROQ_API_KEY",
+  };
+  const CUSTOM_FILE = { ...GROQ_FILE, id: "custom-1", label: "Mine", baseUrl: "https://one.example/v1", apiKeyEnv: "MINE" };
+  const CLOUDFLARE_FILE = {
+    ...GEMINI_FILE,
+    id: "cloudflare",
+    label: "Cloudflare",
+    protocol: "cloudflare",
+    baseUrl: "https://api.cloudflare.com/client/v4",
+    apiKeyEnv: "CF_AUTH",
+    accountIdVar: "CF_ACCOUNT",
+  };
+  const typed = crypto.randomUUID();
+
+  function open(id: string, ...apiEndpoints: Record<string, unknown>[]) {
+    holder.state = readyState({ transport: "api", apiEndpointId: id, apiEndpoints });
+    holder.writeKey.mockResolvedValue({ status: "ok" });
+    holder.save.mockResolvedValue(true);
+    return render();
+  }
+
+  /** "Account ID" also labels the row naming its entry, which comes first. */
+  function valueRow(view: HTMLDivElement, subject: string): Element {
+    const found = Array.from(view.querySelectorAll(`[data-row="${subject}"]`)).at(-1);
+    if (!found) throw new Error(`no row ${subject}`);
+    return found;
+  }
+
+  async function typeValue(view: HTMLDivElement, subject: string, value: string) {
+    const input = valueRow(view, subject).querySelector("input")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  }
+
+  function claim(view: HTMLDivElement): string {
+    return valueRow(view, "API key").textContent ?? "";
+  }
+
+  function deferred() {
+    let resolve: (value: unknown) => void = () => {};
+    const promise = new Promise<unknown>((done) => (resolve = done));
+    return { promise, resolve };
+  }
+
+  it.each([
+    ["the endpoint", (view: HTMLDivElement) => choose(view, "Endpoint", "groq")],
+    ["to an endpoint sharing the key variable", (view: HTMLDivElement) => choose(view, "Endpoint", "custom-2")],
+    ["the protocol", (view: HTMLDivElement) => choose(view, "Protocol", "anthropic")],
+    ["the base URL", (view: HTMLDivElement) => type(view, "Base URL", "https://two.example/v1")],
+    ["the key variable", (view: HTMLDivElement) => type(view, "Key variable", "OTHER")],
+    ["the secrets directory", (view: HTMLDivElement) => type(view, "Secrets directory", "/other")],
+  ])("drops an unsaved key when the person changes %s", async (_what, change) => {
+    const view = await open("custom-1", CUSTOM_FILE, GROQ_FILE, {
+      ...CUSTOM_FILE,
+      id: "custom-2",
+      baseUrl: "https://two.example/v1",
+    });
+    await typeValue(view, "API key", typed);
+    await change(view);
+    await flush();
+    await pressAction(view, "Store API key");
+    expect(holder.writeKey).not.toHaveBeenCalled();
+    expect(valueRow(view, "API key").querySelector("input")!.value).toBe("");
+  });
+
+  it("stores only the key typed for each endpoint after switching there and back", async () => {
+    const view = await open("gemini", GEMINI_FILE, GROQ_FILE);
+    await typeValue(view, "API key", typed);
+    await choose(view, "Endpoint", "groq");
+    const second = crypto.randomUUID();
+    await typeValue(view, "API key", second);
+    await pressAction(view, "Store API key");
+    await choose(view, "Endpoint", "gemini");
+    await pressAction(view, "Store API key");
+    expect(holder.writeKey.mock.calls).toEqual([[{ secretsDir: null, name: "GROQ_API_KEY", value: second }]]);
+  });
+
+  it("drops an unsaved account ID when the endpoint changes", async () => {
+    const view = await open("cloudflare", CLOUDFLARE_FILE, {
+      ...CLOUDFLARE_FILE,
+      id: "custom-1",
+      label: "Second account",
+      accountIdVar: "CF_SECOND",
+    });
+    await typeValue(view, "Account ID", typed);
+    await choose(view, "Endpoint", "custom-1");
+    await pressAction(view, "Store Account ID");
+    expect(holder.writeKey).not.toHaveBeenCalled();
+  });
+
+  it("saves every other typed field under the endpoint it was typed for", async () => {
+    const first = { ...CUSTOM_FILE, models: [] };
+    const second = { ...first, id: "custom-2", label: "Second", baseUrl: "https://two.example/v1", apiKeyEnv: "SECOND" };
+    const view = await open("custom-1", first, second);
+    await type(view, "Name", "Renamed");
+    await type(view, "Base URL", "https://renamed.example/v1");
+    await type(view, "Key variable", "RENAMED");
+    await type(view, "Model", "typed-model");
+    await choose(view, "Endpoint", "custom-2");
+    expect(view.querySelector<HTMLInputElement>('input[data-label="Model"]')?.value).toBe("");
+    await press(view, "prompt-kit-save");
+    expect(holder.save.mock.calls[0]?.[0]).toMatchObject({
+      apiEndpointId: "custom-2",
+      apiModel: null,
+      apiEndpoints: [{ ...first, label: "Renamed", baseUrl: "https://renamed.example/v1", apiKeyEnv: "RENAMED" }, second],
+    });
+  });
+
+  it("keeps an unsaved key while only the name or the model changes", async () => {
+    const view = await open("custom-1", CUSTOM_FILE);
+    await typeValue(view, "API key", typed);
+    await type(view, "Name", "Renamed");
+    await choose(view, "Model", GEMINI.models[0]!);
+    await pressAction(view, "Store API key");
+    expect(holder.writeKey.mock.calls).toEqual([[{ secretsDir: null, name: "MINE", value: typed }]]);
+  });
+
+  it("never writes a typed key by saving the settings after a switch", async () => {
+    const view = await open("gemini", GEMINI_FILE, GROQ_FILE);
+    await typeValue(view, "API key", typed);
+    await choose(view, "Endpoint", "groq");
+    await press(view, "prompt-kit-save");
+    expect(holder.save).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(holder.save.mock.calls)).not.toContain(typed);
+    await pressAction(view, "Store API key");
+    expect(holder.writeKey).not.toHaveBeenCalled();
+  });
+
+  it("shows the stored state of the endpoint on screen when lookups finish out of order", async () => {
+    const lookups = { GEMINI_API_KEY: deferred(), GROQ_API_KEY: deferred() };
+    holder.keyStatus.mockImplementation((input: { name: keyof typeof lookups }) => lookups[input.name].promise);
+    const view = await open("gemini", GEMINI_FILE, GROQ_FILE);
+    await choose(view, "Endpoint", "groq");
+    await act(async () => lookups.GROQ_API_KEY.resolve({ status: "ok", stored: false }));
+    await act(async () => lookups.GEMINI_API_KEY.resolve({ status: "ok", stored: true }));
+    expect(claim(view)).toContain("secrets.json has no value for GROQ_API_KEY yet.");
+    expect(view.querySelector('[data-row="Remove stored API key"]')).toBeNull();
+  });
+
+  it("claims nothing about the new endpoint until its own lookup answers", async () => {
+    holder.keyStatus.mockImplementation((input: { name: string }) =>
+      input.name === "GEMINI_API_KEY" ? Promise.resolve({ status: "ok", stored: true }) : new Promise(() => {}),
+    );
+    const view = await open("gemini", GEMINI_FILE, GROQ_FILE);
+    expect(claim(view)).toContain("holds a value for GEMINI_API_KEY");
+    await choose(view, "Endpoint", "groq");
+    expect(claim(view)).not.toContain("GROQ_API_KEY");
+    expect(view.querySelector('[data-row="Remove stored API key"]')).toBeNull();
+  });
+
+  it("ignores a lookup started before a write that answers after it", async () => {
+    const first = deferred();
+    holder.keyStatus.mockReturnValueOnce(first.promise).mockResolvedValue({ status: "ok", stored: true });
+    const view = await open("gemini", GEMINI_FILE);
+    await typeValue(view, "API key", typed);
+    await pressAction(view, "Store API key");
+    await act(async () => first.resolve({ status: "ok", stored: false }));
+    expect(claim(view)).toContain("holds a value for GEMINI_API_KEY");
+  });
+
+  it.each([
+    [
+      "a switch there and back",
+      async (view: HTMLDivElement) => {
+        await choose(view, "Endpoint", "groq");
+        await choose(view, "Endpoint", "gemini");
+      },
+    ],
+    [
+      "a settings save",
+      async (view: HTMLDivElement) => {
+        await choose(view, "Output language", "vi");
+        await press(view, "prompt-kit-save");
+      },
+    ],
+  ])("shows a key as stored when its write finishes after %s", async (_what, meanwhile) => {
+    let stored = false;
+    holder.keyStatus.mockImplementation(async () => ({ status: "ok", stored }));
+    const view = await open("gemini", GEMINI_FILE, GROQ_FILE);
+    const write = deferred();
+    holder.writeKey.mockReturnValue(write.promise);
+    await typeValue(view, "API key", typed);
+    await pressAction(view, "Store API key");
+    await meanwhile(view);
+    await act(async () => {
+      stored = true;
+      write.resolve({ status: "ok" });
+    });
+    await flush();
+    expect(claim(view)).toContain("holds a value for GEMINI_API_KEY");
+  });
+
+  it("does not show a key lookup made in the previous secrets directory", async () => {
+    const view = await open("custom-1", CUSTOM_FILE);
+    holder.testEndpoint.mockResolvedValue({ status: "ok", models: ["m"] });
+    await pressAction(view, "Connection");
+    expect(valueRow(view, "Connection").textContent).toContain("Key read from secrets.json (MINE)");
+    await type(view, "Secrets directory", "/other");
+    expect(valueRow(view, "Connection").textContent).not.toContain("Key read from");
+  });
+
+  it("does not show a removed endpoint's key lookup on the next endpoint with its id", async () => {
+    const view = await open("custom-1", CUSTOM_FILE);
+    holder.testEndpoint.mockResolvedValue({ status: "ok", models: ["m"] });
+    await pressAction(view, "Connection");
+    expect(valueRow(view, "Connection").textContent).toContain("Key read from secrets.json (MINE)");
+    await pressAction(view, "Remove endpoint");
+    await choose(view, "Endpoint", "__custom__");
+    expect(valueRow(view, "Connection").textContent).not.toContain("Key read from");
+  });
+});
+
 describe("advanced overrides", () => {
   const providers = {
     providers: [
