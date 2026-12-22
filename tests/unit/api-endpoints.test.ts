@@ -102,7 +102,7 @@ describe("validateEndpoint", () => {
   it("requires the account ID variable for a protocol that needs one", () => {
     const cloudflare = { ...valid, protocol: "cloudflare" as const, baseUrl: "https://api.cloudflare.com/client/v4" };
     expect(validateEndpoint(cloudflare, [], null)).toContain("account ID");
-    expect(validateEndpoint({ ...cloudflare, accountIdVar: "CLAUDFLARE_ACCOUNT_ID" }, [], null)).toBeNull();
+    expect(validateEndpoint({ ...cloudflare, accountIdVar: "CLOUDFLARE_ACCOUNT_ID" }, [], null)).toBeNull();
   });
 
   it("requires an http(s) base URL", () => {

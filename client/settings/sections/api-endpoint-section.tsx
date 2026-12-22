@@ -32,6 +32,7 @@ export interface ApiEndpointSectionProps {
   test(endpoint: ApiEndpoint, secretsDir: string | null): Promise<ApiTestOutput>;
   keyStatus: StoredKeyRowsProps["status"];
   writeKey: StoredKeyRowsProps["write"];
+  keyWrites: number;
 }
 
 type TestState =
@@ -61,8 +62,13 @@ function withEndpoint(
   return endpoints.map((endpoint) => (endpoint.id === id ? { ...endpoint, ...changes } : endpoint));
 }
 
+/** Where a typed secret goes and which vendor receives it; a change of either drops the typed value. */
+function secretDestination(endpoint: ApiEndpoint, name: string, secretsDir: string | null): string {
+  return JSON.stringify([endpoint.id, endpoint.protocol, endpoint.baseUrl, name, secretsDir]);
+}
+
 /** Pick endpoint → fill details → Test → pick model. One picker for presets and custom entries. */
-export function ApiEndpointSection({ values, disabled, epoch, patch, test, keyStatus, writeKey }: ApiEndpointSectionProps) {
+export function ApiEndpointSection({ values, disabled, epoch, patch, test, keyStatus, writeKey, keyWrites }: ApiEndpointSectionProps) {
   const [tests, setTests] = useState<Readonly<Record<string, TestState>>>({});
   const [modelQuery, setModelQuery] = useState("");
   const live = useRef({ values, active: true });
@@ -147,6 +153,8 @@ export function ApiEndpointSection({ values, disabled, epoch, patch, test, keySt
   const remove = () => {
     if (selected === null) return;
     const id = selected.id;
+    // A later custom endpoint can reuse this id.
+    setTests((previous) => ({ ...previous, [id]: { kind: "idle" } }));
     patch((current) => ({
       apiEndpoints: current.apiEndpoints.filter((endpoint) => endpoint.id !== id),
       apiEndpointId: null,
@@ -283,7 +291,7 @@ export function ApiEndpointSection({ values, disabled, epoch, patch, test, keySt
                 }
                 error={selected.accountIdVar.trim() === "" ? "Enter the account ID variable." : null}
                 initialValue={selected.accountIdVar}
-                placeholder="CLAUDFLARE_ACCOUNT_ID"
+                placeholder="CLOUDFLARE_ACCOUNT_ID"
                 disabled={disabled}
                 onChangeText={(accountIdVar) => edit({ accountIdVar })}
               />
@@ -313,25 +321,32 @@ export function ApiEndpointSection({ values, disabled, epoch, patch, test, keySt
                 initialValue={values.secretsDir ?? ""}
                 placeholder="~/.paseo/plugin-settings/prompt-kit"
                 disabled={disabled}
-                onChangeText={(text) => patch({ secretsDir: text.trim() === "" ? null : text.trim() })}
+                onChangeText={(text) => {
+                  setTests({});
+                  patch({ secretsDir: text.trim() === "" ? null : text.trim() });
+                }}
               />
             ) : null}
             {selected.keySource === "secrets_file" && secretsDirError === null ? (
               <>
                 {protocolNeedsAccountId(selected.protocol) ? (
                   <StoredKeyRows
+                    key={`account-${secretDestination(selected, selected.accountIdVar, values.secretsDir)}`}
                     subject="Account ID"
                     name={selected.accountIdVar}
                     secretsDir={values.secretsDir}
+                    writes={keyWrites}
                     disabled={disabled}
                     status={keyStatus}
                     write={writeKey}
                   />
                 ) : null}
                 <StoredKeyRows
+                  key={`key-${secretDestination(selected, selected.apiKeyEnv, values.secretsDir)}`}
                   subject="API key"
                   name={selected.apiKeyEnv}
                   secretsDir={values.secretsDir}
+                  writes={keyWrites}
                   disabled={disabled}
                   status={keyStatus}
                   write={writeKey}

@@ -10,7 +10,7 @@ interface Call {
 type TurnScript = (threadId: string, turnId: string, emit: (method: string, params: Record<string, unknown>) => void) => void;
 
 /** A fake `codex app-server`: answers requests and plays each turn through `script`. */
-function fakeServer(options: { script?: TurnScript; failInitialize?: boolean } = {}) {
+function fakeServer(options: { script?: TurnScript; failInitialize?: boolean; onInterrupt?: TurnScript; answer?: (method: string) => Promise<void> } = {}) {
   const connections: { calls: Call[]; closed: boolean; exit: (reason: string) => void }[] = [];
   const connect = (): CodexConnection => {
     const calls: Call[] = [];
@@ -32,6 +32,7 @@ function fakeServer(options: { script?: TurnScript; failInitialize?: boolean } =
     return {
       async request(method, params) {
         calls.push({ method, params });
+        await options.answer?.(method);
         if (method === "initialize") {
           if (options.failInitialize) throw new Error("codex: not logged in");
           return {};
@@ -42,6 +43,7 @@ function fakeServer(options: { script?: TurnScript; failInitialize?: boolean } =
           setTimeout(() => script(params.threadId as string, turnId, emit), 1);
           return { turn: { id: turnId } };
         }
+        if (method === "turn/interrupt") options.onInterrupt?.(params.threadId as string, params.turnId as string, emit);
         return {};
       },
       notify: () => undefined,
@@ -130,6 +132,97 @@ describe("codex sessions", () => {
     expect(result.message).toContain('"codex" did not answer within');
     expect(server.connections[0]!.closed).toBe(true);
     sessions.close();
+  });
+
+  describe("a timeout beside another running rewrite", () => {
+    const LATE = { ...INPUT, timeoutMs: 20 };
+    const finish = (status: string): TurnScript => (threadId, turnId, emit) => {
+      if (status === "completed") emit("item/completed", { threadId, turnId, item: { type: "agentMessage", text: `answer ${turnId}` } });
+      emit("turn/completed", { threadId, turn: { id: turnId, status, error: null } });
+    };
+    /** The first turn hangs; every later one answers after the first has timed out. */
+    const firstHangs: TurnScript = (threadId, turnId, emit) => {
+      if (turnId !== "u1") setTimeout(() => finish("completed")(threadId, turnId, emit), 80);
+    };
+
+    it("ends only its own turn and keeps the server", async () => {
+      const server = fakeServer({ script: firstHangs, onInterrupt: finish("interrupted") });
+      const sessions = createCodexSessions(server.connect);
+      const [late, other] = await Promise.all([sessions.run(LATE), sessions.run(INPUT)]);
+      expect(late).toMatchObject({ ok: false, code: "timeout" });
+      expect(other).toEqual({ ok: true, text: "answer u2" });
+      const { calls, closed } = server.connections[0]!;
+      expect(closed).toBe(false);
+      expect(methods(calls, "turn/interrupt").map((call) => call.params)).toEqual([{ threadId: "t1", turnId: "u1" }]);
+      expect(methods(calls, "thread/unsubscribe").map((call) => call.params.threadId).sort()).toEqual(["t1", "t2"]);
+      expect(await sessions.run(INPUT)).toMatchObject({ ok: true });
+      expect(server.connections).toHaveLength(1);
+      sessions.close();
+    });
+
+    it("does not cancel a server start the other rewrite is waiting for", async () => {
+      const server = fakeServer({ answer: (method) => new Promise((resolve) => setTimeout(resolve, method === "initialize" ? 60 : 0)) });
+      const sessions = createCodexSessions(server.connect);
+      const [late, other] = await Promise.all([sessions.run(LATE), sessions.run(INPUT)]);
+      expect(late).toMatchObject({ ok: false, code: "timeout" });
+      expect(other).toMatchObject({ ok: true });
+      expect(server.connections).toHaveLength(1);
+      sessions.close();
+    });
+
+    it.each(["thread/start", "turn/start"])("cleans up a %s that is answered only after the timeout", async (slow) => {
+      let seen = 0;
+      const server = fakeServer({
+        script: (threadId, turnId, emit) => {
+          if (slow === "thread/start" || threadId !== "t1") setTimeout(() => finish("completed")(threadId, turnId, emit), 80);
+        },
+        onInterrupt: finish("interrupted"),
+        answer: (method) => new Promise((resolve) => setTimeout(resolve, method === slow && ++seen === 1 ? 60 : 0)),
+      });
+      const sessions = createCodexSessions(server.connect);
+      const [late, other] = await Promise.all([sessions.run(LATE), sessions.run(INPUT)]);
+      expect(late).toMatchObject({ ok: false, code: "timeout" });
+      expect(other).toMatchObject({ ok: true });
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      const { calls, closed } = server.connections[0]!;
+      const turns = methods(calls, "turn/start").length;
+      expect(methods(calls, "turn/interrupt")).toHaveLength(slow === "turn/start" ? 1 : 0);
+      expect(turns).toBe(slow === "turn/start" ? 2 : 1);
+      expect(methods(calls, "thread/unsubscribe")).toHaveLength(2);
+      expect(closed).toBe(false);
+      sessions.close();
+    });
+
+    // A server that ignores the interrupt may still be generating, so it must not outlive its other rewrites.
+    it("retires a server that does not confirm the interrupt once its other rewrites are done", async () => {
+      const server = fakeServer({
+        script: (threadId, turnId, emit) => {
+          if (turnId === "u2" || server.connections.length > 1) setTimeout(() => finish("completed")(threadId, turnId, emit), 150);
+        },
+      });
+      const sessions = createCodexSessions(server.connect, { interruptGraceMs: 30 });
+      const late = sessions.run(LATE);
+      const other = sessions.run(INPUT);
+      expect(await late).toMatchObject({ ok: false, code: "timeout" });
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      expect(server.connections[0]!.closed).toBe(false);
+      const next = sessions.run(INPUT);
+      expect(await other).toMatchObject({ ok: true });
+      expect(server.connections[0]!.closed).toBe(true);
+      expect(await next).toMatchObject({ ok: true });
+      expect(server.connections).toHaveLength(2);
+      expect(server.connections[1]!.closed).toBe(false);
+      sessions.close();
+      expect(server.connections[1]!.closed).toBe(true);
+    });
+
+    it("closes the server when every rewrite on it timed out", async () => {
+      const server = fakeServer({ script: () => undefined });
+      const sessions = createCodexSessions(server.connect);
+      await Promise.all([sessions.run(LATE), sessions.run(LATE)]);
+      expect(server.connections[0]!.closed).toBe(true);
+      sessions.close();
+    });
   });
 
   it("refuses a failed turn without exposing provider content", async () => {

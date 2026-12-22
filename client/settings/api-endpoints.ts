@@ -79,7 +79,7 @@ export const ENDPOINT_PRESETS: readonly EndpointPreset[] = [
     baseUrl: "https://api.cloudflare.com/client/v4",
     keySource: "env",
     apiKeyEnv: "CLOUDFLARE_AUTH_TOKEN",
-    accountIdVar: "CLAUDFLARE_ACCOUNT_ID",
+    accountIdVar: "CLOUDFLARE_ACCOUNT_ID",
     note: "Workers AI models",
   },
   {

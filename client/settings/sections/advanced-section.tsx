@@ -58,7 +58,7 @@ export function AdvancedSection({ theme, values, providers, disabled, epoch, pat
             />
             <SettingsSwitch
               label="Debug log"
-              hint="Writes each rewrite's target, request and CLI or HTTP result to `paseo plugin logs prompt-kit`. Lines can hold excerpts of the model's answer; read them before you share them."
+              hint="Writes each rewrite's target, exit code or HTTP status, timing, text lengths and failure reason to `paseo plugin logs prompt-kit`. Your draft and the model's answer are never written; ids, model names and the endpoint host are."
               value={values.debugLog}
               disabled={disabled}
               onValueChange={(next) => patch({ debugLog: next })}

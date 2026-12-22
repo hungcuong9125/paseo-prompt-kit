@@ -1,9 +1,26 @@
 import type { RewriteError } from "../../shared/rpc.js";
-import { findMissingProtectedLiterals } from "../../shared/protected-literals.js";
+import { findMissingProtectedLiterals, type ProtectedLiteralKind } from "../../shared/protected-literals.js";
+
+export type RefusalReason =
+  | "empty"
+  | "too_long"
+  | "unclosed_fence"
+  | "fenced_envelope"
+  | "preface"
+  | "refusal"
+  | "commentary"
+  | "lost_literals";
 
 export type OutputValidation =
   | { ok: true; text: string }
-  | { ok: false; error: RewriteError };
+  | {
+      ok: false;
+      /** For the author: its message can quote the draft, so it is never logged. */
+      error: RewriteError;
+      reason: RefusalReason;
+      /** The kind of each protected literal the answer lost, one entry per literal. */
+      lostKinds: readonly ProtectedLiteralKind[];
+    };
 
 /** Plan §19: a rewrite far longer than the request is a specification, not a rewrite. */
 const MAX_OUTPUT_CHARS = 20_000;
@@ -57,8 +74,13 @@ function clip(value: string, max = 60): string {
   return flat.length <= max ? flat : `${flat.slice(0, max - 1)}…`;
 }
 
-function fail(code: RewriteError["code"], message: string): OutputValidation {
-  return { ok: false, error: { code, message } };
+function fail(
+  code: RewriteError["code"],
+  reason: RefusalReason,
+  message: string,
+  lostKinds: readonly ProtectedLiteralKind[] = [],
+): OutputValidation {
+  return { ok: false, error: { code, message }, reason, lostKinds };
 }
 
 /**
@@ -72,19 +94,20 @@ export function validateRewriteOutput(input: {
 }): OutputValidation {
   const text = input.output.trim();
   if (text === "") {
-    return fail("empty_output", "The rewrite agent returned empty output.");
+    return fail("empty_output", "empty", "The rewrite agent returned empty output.");
   }
   if (text.length > MAX_OUTPUT_CHARS) {
     return fail(
       "generation_failed",
+      "too_long",
       `The rewrite agent returned ${text.length} characters, over the ${MAX_OUTPUT_CHARS} character limit.`,
     );
   }
   if (countFences(text) % 2 !== 0) {
-    return fail("generation_failed", "The rewrite output contains an unclosed code fence.");
+    return fail("generation_failed", "unclosed_fence", "The rewrite output contains an unclosed code fence.");
   }
   if (isFullMarkdownEnvelope(text) && !isFullMarkdownEnvelope(input.originalPrompt)) {
-    return fail("generation_failed", "The rewrite output is wrapped in a markdown code fence.");
+    return fail("generation_failed", "fenced_envelope", "The rewrite output is wrapped in a markdown code fence.");
   }
 
   const lines = nonEmptyLines(text);
@@ -94,7 +117,7 @@ export function validateRewriteOutput(input: {
     (META_PREFACE.test(first) || LOCALIZED_PREFACE.test(first)) &&
     !input.originalPrompt.includes(first)
   ) {
-    return fail("generation_failed", "The rewrite output starts with a preface, not the prompt.");
+    return fail("generation_failed", "preface", "The rewrite output starts with a preface, not the prompt.");
   }
   // A refusal is the whole answer: short, one or two lines, and not the user's text.
   if (
@@ -104,7 +127,7 @@ export function validateRewriteOutput(input: {
     wordCount(text) <= 12 &&
     !input.originalPrompt.includes(first)
   ) {
-    return fail("generation_failed", "The rewrite agent refused to rewrite the prompt.");
+    return fail("generation_failed", "refusal", "The rewrite agent refused to rewrite the prompt.");
   }
   // Commentary about the prompt is not the rewritten prompt, however long it is.
   if (
@@ -114,6 +137,7 @@ export function validateRewriteOutput(input: {
   ) {
     return fail(
       "generation_failed",
+      "commentary",
       "The rewrite output comments on the prompt instead of rewriting it.",
     );
   }
@@ -122,10 +146,12 @@ export function validateRewriteOutput(input: {
   if (missing.length > 0) {
     return fail(
       "protected_literal_loss",
+      "lost_literals",
       `The rewrite dropped ${missing.length} protected literal(s): ${missing
         .slice(0, 5)
         .map((literal) => `${literal.kind.replace("_", " ")} "${clip(literal.value)}"`)
         .join(", ")}`,
+      missing.map((literal) => literal.kind),
     );
   }
   return { ok: true, text };

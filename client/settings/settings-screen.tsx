@@ -89,7 +89,9 @@ function ReadyScreen({ settings, theme, layout }: { settings: ReadySettings } & 
   const draft = { ...settingsDraft, problem: settingsDraft.problem ?? limitProblem };
   const testEndpoint = useRpc(apiTestRpc);
   const keyStatus = useRpc(secretsStatusRpc);
-  const writeKey = useRpc(secretsWriteRpc);
+  const sendKey = useRpc(secretsWriteRpc);
+  // Counted here because the endpoint section remounts on save, which must not lose a write in flight.
+  const [keyWrites, setKeyWrites] = useState(0);
   const { values } = draft;
   const disabled = draft.saving;
   const [pendingEditor, setPendingEditor] = useState(false);
@@ -159,7 +161,8 @@ function ReadyScreen({ settings, theme, layout }: { settings: ReadySettings } & 
           patch={draft.patch}
           test={(endpoint, secretsDir) => testEndpoint({ endpoint, secretsDir })}
           keyStatus={keyStatus}
-          writeKey={writeKey}
+          writeKey={(input) => sendKey(input).finally(() => setKeyWrites((count) => count + 1))}
+          keyWrites={keyWrites}
         />
       ) : null}
 

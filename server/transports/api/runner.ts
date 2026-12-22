@@ -128,7 +128,7 @@ export function findProtocol(protocol: string): ApiProtocol | null {
  *
  * The provider's own error text is the most useful thing to surface, but it is
  * untrusted and can echo the request, so it is truncated and stripped of newlines
- * before it reaches a message or a log.
+ * before it reaches a message. It is for the author's screen and is never logged.
  */
 function describeHttpError(status: number, body: string): string {
   const trimmed = body.trim().replace(/\s+/g, " ").slice(0, 300);
@@ -137,11 +137,23 @@ function describeHttpError(status: number, body: string): string {
     : `The endpoint answered HTTP ${status}: ${trimmed}`;
 }
 
+const LIMIT_PART = /^(?:\d+(?:\.\d+)?|(?:\d+(?:\.\d+)?(?:ms|[smhd]))+|[qwrt]|limit|remaining|reset|default)$/;
+const ISO_TIME = /^\d{4}-\d{2}-\d{2}T[\d:.]+(?:Z|[+-]\d{2}:\d{2})$/;
+
+/** Quantities, times and quota parameter names only; any other text could be an echo of the prompt. */
+function isLimitValue(value: string): boolean {
+  if (ISO_TIME.test(value)) return true;
+  const date = new Date(value);
+  if (!Number.isNaN(date.getTime()) && date.toUTCString() === value) return true;
+  return value.split(/[\s,;="]+/).every((part) => part === "" || LIMIT_PART.test(part));
+}
+
 /** Rate-limit and retry headers, the part of a response that explains a 429. */
 function limitHeaders(headers: Headers): string {
   const picked: string[] = [];
   headers.forEach((value, name) => {
-    if (/ratelimit|retry-after|request-id/i.test(name)) picked.push(`${name}: ${value}`);
+    if (!/ratelimit|retry-after/i.test(name)) return;
+    picked.push(`${name}: ${isLimitValue(value) ? value : `<${value.length} chars>`}`);
   });
   return picked.join("; ");
 }
