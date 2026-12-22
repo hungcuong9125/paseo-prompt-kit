@@ -4,7 +4,7 @@ export type LogFields = Record<string, string | number | boolean | null>;
 
 /**
  * Plugin stdout is captured by the daemon and shown by `paseo plugin logs`.
- * Only non-content fields are logged: prompts and rewritten text never reach it.
+ * People share it in bug reports: no field carries text of a draft or an answer.
  */
 export const pluginLog = {
   info(fields: LogFields, message: string): void {
@@ -17,12 +17,9 @@ export const pluginLog = {
 
 /**
  * Detail lines for one rewrite, written only when the `debugLog` setting is on.
- * They can hold provider and CLI output excerpts, so a debug log is reviewed before it is shared.
+ * Whatever answered the prompt can echo it: trace its codes, kinds and lengths, not its text.
  */
 export type Trace = (message: string, fields: LogFields | (() => LogFields)) => void;
-
-/** Longest excerpt of provider or CLI output a trace line carries. */
-export const TRACE_EXCERPT_CHARS = 2_000;
 
 export const noTrace: Trace = () => undefined;
 
@@ -33,13 +30,6 @@ export function createTrace(enabled: boolean, requestId: string): Trace {
     const values = typeof fields === "function" ? fields() : fields;
     console.log(`${PREFIX} debug ${message} ${format({ request: requestId, ...values })}`);
   };
-}
-
-/** Head and tail of `text` within `max` chars; the tail is where CLIs print the failure. */
-export function excerpt(text: string, max = TRACE_EXCERPT_CHARS): string {
-  if (text.length <= max) return text;
-  const half = Math.floor((max - 20) / 2);
-  return `${text.slice(0, half)} …[${text.length - 2 * half} chars]… ${text.slice(-half)}`;
 }
 
 /** A value with spaces, quotes or `=` is JSON-quoted so each line stays `key=value` parseable. */
