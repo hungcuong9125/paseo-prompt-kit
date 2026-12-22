@@ -18,7 +18,7 @@ export type ResolvedTarget =
   | { ok: true; via: "api"; endpoint: ApiEndpoint; model: string; reported: ResolvedModel }
   | { ok: false; error: RewriteError };
 
-/** What the resolver needs to know about the agent whose pill was pressed. */
+/** What the resolver needs to know about the agent whose prompt is rewritten. */
 interface AgentModelSnapshot {
   readonly provider: string;
   readonly model: string | null;
@@ -73,7 +73,7 @@ function unsupported(provider: string): { ok: false; error: RewriteError } {
 
 const AGENT_GONE = "The current agent is no longer available.";
 const NO_AGENT_YET =
-  "This Composer has no agent yet, so there is no current model to use. Choose a dedicated model or Direct API in PromptKit settings, or send the first message and use the PromptKit pill.";
+  "This Composer has no agent yet, so there is no current model to use. Choose a dedicated model or Direct API in PromptKit settings, or send the first message and rewrite after that.";
 
 /** Path 1: the agent's own provider CLI, with the model the Composer shows. */
 function resolveCurrentCli(agent: AgentModelSnapshot, settings: PromptKitSettings): ResolvedTarget {

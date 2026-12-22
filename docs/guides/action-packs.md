@@ -1,6 +1,6 @@
 # Add a prompt option (Action Pack)
 
-An Action is one entry in the PromptKit pill's menu, e.g. "General". Each Action
+An Action is one thing PromptKit can do to a prompt, e.g. "General". Each Action
 is **one JSON file** under `shared/packs/`. Core loads, validates, and runs it through the exact
 same path as the built-in `general` action; you don't touch the engine, validator, RPC, or UI.
 
@@ -25,7 +25,7 @@ Naming rule: `id` matches `^[a-z][a-z0-9-]*$` and **matches the file name**
 | `id` | the action's id, used in settings `actionEnabled` | unique; a duplicate id rejects both packs |
 | `version` | positive integer, display/log only | bump it when the prompt changes |
 | `enabledByDefault` | on by default or not | the user changes this in Settings → Actions |
-| `title` | name in the pill menu and Settings | short, verb-first: "Improve image prompt" |
+| `title` | name on the pill and in Settings | short, verb-first: "Improve image prompt" |
 | `description` | one sentence under the switch in Settings | |
 | `icon` | a Lucide icon name (`Image`, `FileText`, `Search`, `Sparkles`) | a wrong name ⇒ blank icon, no error |
 | `context.mode` | `"prompt-only"` | the only value this build accepts |
@@ -107,8 +107,8 @@ PASEO_EVAL_MODEL=<model> PASEO_EVAL_KEY_ENV=<NAME_OF_KEY_VARIABLE> \
 npx vitest run tests/integration/rewrite-eval.test.ts
 ```
 
-Open Settings → **Actions**: a new switch appears. Enabling two or more actions turns the pill
-into a menu. Changes to Actions reach the pill when the agent reopens or the plugin reloads.
+Open Settings → **Actions**: a new switch appears. With two or more actions
+enabled, each shows as its own pill. A saved change reaches the pills at once.
 
 ## When a pack doesn't show up
 

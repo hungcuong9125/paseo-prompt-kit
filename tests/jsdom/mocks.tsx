@@ -1,4 +1,4 @@
-import { createElement, type ReactNode } from "react";
+import { createElement, useState, type ReactNode } from "react";
 
 /**
  * Resolves the React Native style shorthands the host's primitives accept.
@@ -51,6 +51,7 @@ export const reactNativeMock = {
     ...props
   }: { children?: ReactNode; onPress?: () => void; disabled?: boolean } & Record<string, unknown>) =>
     createElement("button", { ...domProps(props), onClick: onPress, disabled }, children),
+  ActivityIndicator: () => createElement("i", { "data-spinner": "" }),
   StyleSheet: { create: (styles: unknown) => styles, flatten: (style: unknown) => style },
 };
 
@@ -70,7 +71,54 @@ function row(
   );
 }
 
+export const toastCalls: { kind: "show" | "error"; message: string }[] = [];
+const toast = {
+  show: (message: string) => void toastCalls.push({ kind: "show", message }),
+  error: (message: string) => void toastCalls.push({ kind: "error", message }),
+};
+
+/** Paseo's pill: disabled while a returned promise is pending, and its rejection becomes a toast. */
+function ComposerPill({
+  icon: PillIcon,
+  label,
+  title,
+  disabled = false,
+  onPress,
+}: {
+  icon: unknown;
+  label: string;
+  title?: string;
+  disabled?: boolean;
+  onPress(): void | Promise<void>;
+}) {
+  const [pending, setPending] = useState(false);
+  const press = () => {
+    try {
+      const result = onPress();
+      if (!result) return;
+      setPending(true);
+      void result
+        .catch((error: Error) => toast.error(error.message))
+        .finally(() => setPending(false));
+    } catch (error) {
+      toast.error((error as Error).message);
+    }
+  };
+  return createElement(
+    "button",
+    { "data-pill": "", title: title ?? label, disabled: disabled || pending, onClick: press },
+    typeof PillIcon === "function"
+      ? createElement(PillIcon as (props: { size: number; color: string }) => ReactNode, { size: 14, color: "#999" })
+      : createElement("i", { "data-icon": PillIcon }),
+    createElement("span", null, label),
+  );
+}
+
 export const pluginUiMock = {
+  ComposerPill,
+  useToast: () => toast,
+  Icon: ({ name, color }: { name: string; color?: string }) =>
+    createElement("i", { "data-icon": name, style: { color } }),
   SettingsSection: ({
     title,
     trailing,
@@ -203,8 +251,7 @@ export const pluginUiMock = {
     ),
 };
 
-/** `@getpaseo/plugin/client/react-native`: a DOM textarea and a recording toast. */
-export const toastCalls: { kind: "show" | "error"; message: string }[] = [];
+/** `@getpaseo/plugin/client/react-native`: a DOM textarea. */
 export const pluginReactNativeMock = {
   TextInput: ({
     value,
@@ -234,8 +281,4 @@ export const pluginReactNativeMock = {
         }
       },
     }),
-  useToast: () => ({
-    show: (message: string) => toastCalls.push({ kind: "show", message }),
-    error: (message: string) => toastCalls.push({ kind: "error", message }),
-  }),
 };

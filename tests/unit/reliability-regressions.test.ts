@@ -7,7 +7,7 @@ import { runApiRewrite, testApiEndpoint } from "../../server/transports/api/runn
 import { apiEndpointSchema } from "../../shared/api-protocol.js";
 import { promptKitSettingsSchema } from "../../shared/settings.js";
 import { resolveAction, summarizeActions } from "../../shared/action-registry/registry.js";
-import { enabledActions } from "../../client/actions/enabled.js";
+import { enabledActions } from "../../shared/action-registry/enabled.js";
 import { writeApiKey } from "../../server/transports/api/secrets-store.js";
 import { validateRewriteOutput } from "../../server/rewrite-engine/output-validator.js";
 import { createCodexSessions } from "../../server/transports/cli/codex-sessions.js";

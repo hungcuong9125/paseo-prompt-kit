@@ -7,7 +7,7 @@ import {
   removeCustomAction,
   storeCustomAction,
 } from "../../client/settings/custom-actions.js";
-import { MAX_ENABLED_ACTIONS, describeEnabledLimit } from "../../client/actions/enabled.js";
+import { MAX_ENABLED_ACTIONS, describeEnabledLimit } from "../../shared/action-registry/enabled.js";
 import { actionPackSchema, type ActionPack } from "../../shared/action-registry/schema.js";
 import { listActions, resolveAction, summarizeActions } from "../../shared/action-registry/registry.js";
 import { promptKitSettingsSchema } from "../../shared/settings.js";

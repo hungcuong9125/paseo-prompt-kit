@@ -1,0 +1,280 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock("react-native", async () => (await import("./mocks.js")).reactNativeMock);
+vi.mock("@getpaseo/plugin/client/ui", async () => (await import("./mocks.js")).pluginUiMock);
+vi.mock("@getpaseo/plugin/client/react-native", async () => (await import("./mocks.js")).pluginReactNativeMock);
+
+import { openPaseo } from "./fake-paseo.js";
+
+const DRAFT = "make the login page better";
+const REWRITE = "Improve the login page: clearer errors and a visible loading state.";
+const SHORTER = {
+  schemaVersion: 1,
+  id: "shorter",
+  version: 1,
+  enabledByDefault: true,
+  title: "Shorter",
+  description: "Make the draft shorter.",
+  icon: "Scissors",
+  context: { mode: "prompt-only" },
+  output: { mode: "replace-composer" },
+  system: "Shorten the draft.",
+  task: "Shorten this draft.",
+};
+
+let app: Awaited<ReturnType<typeof openPaseo>>;
+
+async function rewriteDraft(): Promise<void> {
+  await app.type(DRAFT);
+  await app.press("Rewrite");
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
+
+afterEach(async () => {
+  await app.quit();
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("rewriting a prompt in place", () => {
+  beforeEach(async () => { app = await openPaseo(); });
+
+  it("puts the rewrite in the Composer, and Undo and Redo go between the two", async () => {
+    expect(app.pills()).toEqual([]);
+    await app.type(DRAFT);
+    expect(app.pills()).toEqual(["Rewrite"]);
+
+    await app.press("Rewrite");
+    expect(app.modelCalls[0]!.prompt).toContain(DRAFT);
+    expect(app.text()).toBe(DRAFT);
+
+    await app.answer(REWRITE);
+    expect(app.text()).toBe(REWRITE);
+    expect(app.pills()).toEqual(["Undo"]);
+    expect(app.toasts()).toEqual(["Rewritten"]);
+
+    await app.press("Undo");
+    expect(app.text()).toBe(DRAFT);
+    expect(app.pills()).toEqual(["Rewrite", "Redo"]);
+
+    await app.press("Redo");
+    expect(app.text()).toBe(REWRITE);
+    expect(app.modelCalls).toHaveLength(1);
+  });
+
+  it("keeps edits made to the rewrite across Undo and Redo", async () => {
+    await rewriteDraft();
+    await app.answer(REWRITE);
+    await app.type(`${REWRITE} Keep it small.`);
+    await app.press("Undo");
+    expect(app.text()).toBe(DRAFT);
+    await app.press("Redo");
+    expect(app.text()).toBe(`${REWRITE} Keep it small.`);
+  });
+
+  it("starts over on a new prompt once the Composer was sent", async () => {
+    await rewriteDraft();
+    await app.answer(REWRITE);
+    await app.type("");
+    expect(app.pills()).toEqual([]);
+    await app.type("next prompt");
+    expect(app.pills()).toEqual(["Rewrite"]);
+  });
+
+  it("offers each enabled action by name, and follows a settings change without a reload", async () => {
+    await app.type(DRAFT);
+    await app.saveSettings({ customActions: [SHORTER] });
+    expect(app.pills()).toEqual(["General", "Shorter"]);
+    await app.press("Shorter");
+    expect(app.modelCalls[0]!.prompt).toContain("Shorten this draft.");
+    await app.answer(REWRITE);
+    await app.press("Undo");
+    await app.saveSettings({ customActions: [SHORTER], actionEnabled: { general: false, shorter: false } });
+    expect(app.pills()).toEqual(["Redo"]);
+  });
+});
+
+describe("waiting for a rewrite", () => {
+  beforeEach(async () => { app = await openPaseo({ settings: { timeoutMs: 10_000 } }); });
+
+  it("counts the seconds and stops the model when the person says stop", async () => {
+    await rewriteDraft();
+    expect(app.pills()).toEqual(["Rewriting 0 s", "Stop"]);
+    await app.settle(4_000);
+    expect(app.pills()).toEqual(["Rewriting 4 s", "Stop"]);
+
+    await app.press("Stop");
+    expect(app.modelCalls[0]!.aborted).toBe(true);
+    expect(app.text()).toBe(DRAFT);
+    expect(app.pills()).toEqual(["Rewrite"]);
+    expect(app.toasts()).toEqual(["Stopped. Your text is unchanged."]);
+  });
+
+  it("gives the earlier rewrite back when a second one is stopped", async () => {
+    await rewriteDraft();
+    await app.answer(REWRITE);
+    await app.press("Undo");
+    await app.press("Rewrite");
+    await app.press("Stop");
+    expect(app.pills()).toEqual(["Rewrite", "Redo"]);
+    await app.press("Redo");
+    expect(app.text()).toBe(REWRITE);
+  });
+
+  it("leaves text typed meanwhile alone, and holds the rewrite one press away", async () => {
+    await rewriteDraft();
+    await app.type(`${DRAFT}, and the signup page`);
+    await app.answer(REWRITE);
+    expect(app.text()).toBe(`${DRAFT}, and the signup page`);
+    expect(app.pills()).toEqual(["Rewrite ready"]);
+    expect(app.toasts()).toEqual(["Rewrite ready. Your text was left alone."]);
+
+    await app.press("Rewrite ready");
+    expect(app.text()).toBe(REWRITE);
+    await app.press("Undo");
+    expect(app.text()).toBe(`${DRAFT}, and the signup page`);
+  });
+
+  it("stops the rewrite of a prompt that was sent, and leaves the next prompt alone", async () => {
+    await rewriteDraft();
+    await app.type("");
+    await app.type("next prompt");
+    expect(app.modelCalls[0]!.aborted).toBe(true);
+    expect(app.text()).toBe("next prompt");
+    expect(app.pills()).toEqual(["Rewrite"]);
+  });
+
+  it("stops at the time limit the person set", async () => {
+    await rewriteDraft();
+    await app.settle(10_000);
+    expect(app.modelCalls[0]!.aborted).toBe(true);
+    expect(app.text()).toBe(DRAFT);
+    expect(app.pills()).toEqual(["Took too long", "Try again"]);
+    expect(app.toasts()).toEqual(["No answer after 10 seconds. Your text is unchanged."]);
+  });
+});
+
+describe("nothing is lost, and nothing runs twice", () => {
+  beforeEach(async () => { app = await openPaseo(); });
+
+  it("finishes in the right Composer while another agent is on screen", async () => {
+    await rewriteDraft();
+    await app.open("agent-2");
+    await app.type(DRAFT);
+    await app.answer(REWRITE);
+    expect(app.text("agent-2")).toBe(DRAFT);
+    expect(app.text("agent-1")).toBe(REWRITE);
+    expect(app.toasts()).toEqual([]);
+
+    await app.open("agent-1");
+    await app.settle(5_000);
+    expect(app.pills()).toEqual(["Undo"]);
+    await app.press("Undo");
+    expect(app.text()).toBe(DRAFT);
+    expect(app.modelCalls).toHaveLength(1);
+  });
+
+  it("picks up a rewrite that finished while the phone was away", async () => {
+    await rewriteDraft();
+    await app.disconnect();
+    await app.answer(REWRITE);
+    await app.settle(60_000);
+    expect(app.text()).toBe(DRAFT);
+    expect(app.pills()).toEqual(["Waiting for Paseo", "Stop"]);
+
+    await app.reconnect();
+    expect(app.text()).toBe(REWRITE);
+    expect(app.modelCalls).toHaveLength(1);
+  });
+
+  it("picks up a rewrite whose start was never confirmed", async () => {
+    app.loseNextAnswer();
+    await rewriteDraft();
+    expect(app.pills()).toEqual(["Rewriting 0 s", "Stop"]);
+    await app.answer(REWRITE);
+    expect(app.text()).toBe(REWRITE);
+    expect(app.modelCalls).toHaveLength(1);
+  });
+
+  it("gives up with the reason when the start never reached Paseo", async () => {
+    await app.disconnect();
+    await rewriteDraft();
+    await app.settle(20_000);
+    expect(app.text()).toBe(DRAFT);
+    await app.press("Couldn't rewrite");
+    expect(app.toasts().at(-1)).toBe("Paseo is not connected.");
+  });
+
+  it("says so, with the text untouched, when Paseo restarted mid-rewrite", async () => {
+    await rewriteDraft();
+    await app.restartPlugin();
+    await app.settle(2_000);
+    expect(app.text()).toBe(DRAFT);
+    expect(app.pills()).toEqual(["Couldn't rewrite", "Try again"]);
+  });
+});
+
+describe("a rewrite that fails", () => {
+  beforeEach(async () => {
+    app = await openPaseo();
+    await rewriteDraft();
+    app.modelCalls[0]!.refuse(429);
+    await app.settle();
+  });
+
+  it("leaves the text alone and tries again on the text as it is now", async () => {
+    expect(app.pills()).toEqual(["Couldn't rewrite", "Try again"]);
+    expect(app.text()).toBe(DRAFT);
+    await app.type(`${DRAFT} today`);
+    await app.press("Try again");
+    expect(app.modelCalls[1]!.prompt).toContain(`${DRAFT} today`);
+    await app.answer(REWRITE);
+    expect(app.text()).toBe(REWRITE);
+  });
+
+  it("gives the reason on a press, then Rewrite again", async () => {
+    await app.press("Couldn't rewrite");
+    expect(app.toasts().at(-1)).toContain("429");
+    expect(app.pills()).toEqual(["Rewrite"]);
+  });
+});
+
+describe("a settings read that fails", () => {
+  it("takes no control away and does not touch a rewrite in progress", async () => {
+    app = await openPaseo();
+    await rewriteDraft();
+    await app.breakSettings();
+    expect(app.pills()).toEqual(["Rewriting 0 s", "Stop"]);
+    await app.answer(REWRITE);
+    expect(app.text()).toBe(REWRITE);
+    await app.press("Undo");
+    expect(app.pills()).toEqual(["Rewrite", "Redo"]);
+
+    await app.press("Rewrite");
+    expect(app.modelCalls).toHaveLength(1);
+    expect(app.pills()).toEqual(["Couldn't rewrite", "Try again"]);
+    await app.saveSettings();
+    await app.press("Try again");
+    expect(app.modelCalls).toHaveLength(2);
+  });
+
+  it("still shows Rewrite, which says why it can't, when nothing was ever read", async () => {
+    app = await openPaseo({ unreadable: true });
+    await app.type(DRAFT);
+    expect(app.pills()).toEqual(["Rewrite"]);
+    await app.press("Rewrite");
+    expect(app.toasts()).toEqual(["PromptKit's settings can't be read: unexpected end of file"]);
+    expect(app.modelCalls).toHaveLength(0);
+
+    await app.saveSettings();
+    await app.press("Rewrite");
+    expect(app.modelCalls).toHaveLength(1);
+  });
+});

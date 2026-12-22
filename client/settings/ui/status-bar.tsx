@@ -9,7 +9,7 @@ export interface StatusBarProps {
   theme: PluginTheme;
   readiness: Readiness;
   draft: SettingsDraft;
-  /** True when the draft changed an action toggle, which the pill only sees on reload. */
+  /** True when the draft changes which actions the pills offer. */
   actionsChanged: boolean;
   compact: boolean;
 }
@@ -44,7 +44,7 @@ function lines(readiness: Readiness, draft: SettingsDraft, actionsChanged: boole
   if (draft.dirty) {
     out.push(
       actionsChanged
-        ? "Unsaved changes. Save updates this client's button immediately; other clients refresh within 15 seconds."
+        ? "Unsaved changes. Saving updates the pills in every open Paseo app."
         : "Unsaved changes.",
     );
   } else if (draft.justSaved) {

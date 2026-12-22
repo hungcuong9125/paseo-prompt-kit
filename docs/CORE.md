@@ -34,8 +34,8 @@ directory read at runtime.
 ## 2. Layout and one-sentence responsibilities
 
 ```text
-index.client.tsx                 Registers pills, the /rewrite command, panel and Settings screen; no DOM → pill opens a sheet.
-index.server.ts                  Registers settings and the six RPCs; the daemon's composition root.
+index.client.tsx                 Registers the Composer pills and the Settings screen; owns the rewrite store for the plugin's lifetime.
+index.server.ts                  Registers settings, RPCs and subscriptions; the daemon's composition root.
 
 shared/                          Contract shared by both bundles
   packs/                         ★ ACTION PACKS — plain data, one JSON per action
@@ -50,28 +50,24 @@ shared/                          Contract shared by both bundles
     loader.ts                      Turns the barrel into a registry; a broken pack is rejected on its own.
     registry.ts                    Effective registry: bundled packs with validated instruction overrides + custom packs; resolveAction / summarizeActions.
     rewrite-contract.ts            Core's rewrite contract (author's voice, boundary, output), placed ahead of every pack's system text.
+    enabled.ts                     Set E: actions that are loaded and enabled by the user; at most MAX_ENABLED_ACTIONS (6).
     wrapper.ts                     Core's injection boundary: <task>/<draft> + escaping;
                                    inserts "Output language: …" into <task> when an output language is set.
   settings.ts                    Host-scoped settings schema + the TIMEOUT_MS constants.
-  rpc.ts                         The six RPC contracts: rewrite, actions.list, providers, api.test, secrets.write, secrets.status.
+  rpc.ts                         Every RPC and subscription contract (section 5).
   api-protocol.ts                The list of API protocols and the schema for one endpoint.
   cli-families.ts                The list of CLI families + the rule for inferring a family from a provider id.
   protected-literals.ts          Extracts literals that must survive a rewrite unchanged.
 
 client/                          The app-side contribution
-  composer-bridge/               Binds rewrite access to the target Composer
-    adapter.ts                     Platform-neutral interface.
-    dom.ts                         Selector + visibility check along the ancestor chain.
-    web.ts                         DOM implementation for Desktop/Web.
-    fiber.ts                       Native: finds the Composer's MessageInputRef for an agentId via the React tree (replaceText also updates the live state).
-    effect.ts                      "Rewriting…" effect: dims the field + sweeps a light beam, removed on completion.
-  pills/                         One pill per live agent, and the guarded rewrite path
-    agent-pills.ts                 Registers/removes pills per agent directory; pill shape follows set E.
-    rewrite-runner.ts              run(): Composer → RPC → replaces text if the snapshot still matches;
-                                   runText(): text → RPC → inserts into the Composer if it is still empty.
-  commands/rewrite-command.ts    The /rewrite <prompt> command, workspace scope (new seat, agentId null); Desktop/Web only.
-  sheet/rewrite-sheet.tsx        The pill's popover on mobile: opens by reading the Composer and rewriting at once; Send sends + clears the Composer; ✕ leaves everything as it is.
-  actions/enabled.ts             Set E: actions that are loaded and enabled by the user; at most MAX_ENABLED_ACTIONS (6).
+  rewrite/                       Rewrites on this client, owned by the plugin and not by a screen
+    job.ts                         Pure: the life of one rewrite and which version the Composer holds.
+    rewrites.ts                    One job per agent: starts, stops, places, puts back.
+    watch-outcome.ts               Asks the daemon for an outcome across dropped connections.
+    choices.ts                     The enabled actions as last read; a failed read keeps them.
+  pills/                         What the person sees above the Composer
+    rewrite-pills.tsx              The pills for one agent, and the toast when a rewrite ends.
+    pill-icons.tsx                 Icons that keep their own colour (spinner, warning, dot).
   icon.ts                        The plugin's single icon.
   settings/                      The Settings screen (feature folder)
     settings-screen.tsx            Composition root: status bar + sections in order.
@@ -79,12 +75,10 @@ client/                          The app-side contribution
     readiness.ts                   Pure: whether rewrite can run, through which path, and why not.
     validation.ts                  Pure: why saving is blocked (timeout, endpoint, mapping).
     selection.ts                   Pure: checks the dedicated/API selection (shared with the runner).
-    read-settings.ts               Reads settings via host RPC for code outside the React tree.
     api-endpoints.ts               Endpoint presets + validateEndpoint.
     model-filter.ts                Pure: narrows model options for the Filter models row.
     action-samples.ts              Sample packs the Custom actions editor starts from.
     custom-actions.ts              Pure: editor JSON → a stored pack (parse, id checks, switch bookkeeping).
-    settings-saved.ts              In-client signal after a Save; pills re-read their enabled set on it.
     sections/                      One file per section, shown based on Transport/Model source
       actions-section.tsx
       bundled-prompts-section.tsx
@@ -99,7 +93,9 @@ server/                          The daemon-side contribution
   rewrite-engine/                Runs one resolved rewrite and returns a validated result
     engine.ts                      resolveTarget → transport → validateRewriteOutput under one deadline.
     deadline.ts                    Owns cancellation across asynchronous rewrite phases.
-    handler.ts                     The `prompt-kit.rewrite` RPC: resolves the action, logs no content.
+    run-action.ts                  Runs one enabled action over one prompt; logs the outcome, never content.
+    jobs.ts                        The rewrites this daemon is running or has finished, kept an hour in memory.
+    job-handlers.ts                Serves start, cancel and watch over those jobs.
     output-validator.ts            Rejects preface/refusal/commentary/lost literals.
   model-resolver/                Decides the provider/model/thinking option and transport for a request
     resolver.ts                    Three paths: current-CLI, dedicated-CLI, API (mapped provider or selected endpoint). Fails closed.
@@ -107,6 +103,8 @@ server/                          The daemon-side contribution
   transports/                    How a prompt reaches a model
     cli/                           family.ts (4 CLIs), process.ts (spawn, kill tree), runner.ts (scratch dir)
     api/                           protocol.ts (interface), openai/anthropic/gemini/cloudflare.ts, key.ts (read), secrets-store.ts (write-only), runner.ts
+  stored-settings.ts             Reads PromptKit's own settings document, or says why it can't.
+  enabled-actions.ts             Keeps every open client told which actions are enabled.
   log.ts                         Logging that never carries a prompt or an output.
   paseo-types.ts                 Paseo types inferred from the server SDK (never imports the client package).
 ```
@@ -120,19 +118,16 @@ module that owns it, or to a new module named after it. No `utils/`, `common/`, 
 
 ```text
 pill press
-  └─ rewrite-runner.run(actionId)
-       ├─ composer-bridge.readText()            ← requires unambiguous workspace/agent evidence on web
-       ├─ read-settings + CLI selection checks  ← API routing remains authoritative on the server
-       └─ rpc prompt-kit.rewrite ──────────────────────────────────────────────┐
-                                                                               ▼
-                                            handler: resolveAction(actionId) ← unknown_action
-                                                     buildSystemPrompt (contract + pack) + buildTaskPrompt (wrapper)
-                                            engine:  resolveTarget ──► resolver (3 paths)
-                                                     transports/cli | transports/api
-                                                     output-validator (protected literals)
-       ┌───────────────────────────────────────────────────────────────────────┘
-       ├─ isActive() && readText() === snapshot   ← bound identity, visibility or text changed → leave it alone
-       └─ composer-bridge.replaceText + focus     ← never auto-sends
+  └─ rewrites.start(seat, actionId)            ← source = the Composer's prompt now
+       ├─ rpc prompt-kit.rewrite.start ────────► jobs.start(jobId)
+       │                                          stored settings ← settings_unreadable
+       │                                          run-action: resolveAction ← unknown_action
+       │                                                     buildSystemPrompt + buildTaskPrompt
+       │                                          engine: resolveTarget ──► resolver (3 paths)
+       ◄── limitMs ───────────────────────────────       transports/cli | transports/api
+       └─ prompt-kit.rewrite.watch ◄───────────── outcome  output-validator (protected literals)
+            └─ prompt === source ? setPrompt(rewrite) : keep it as "Rewrite ready"
+                                                 ← never auto-sends
 ```
 
 ---
@@ -170,17 +165,23 @@ execution modes. Listing and execution resolve through the same effective regist
 
 | RPC | In | Out |
 |---|---|---|
-| `prompt-kit.rewrite` | `actionId` (regex), `agentId` (null on a draft), `workspaceId`, `originalPrompt` ≤ 50,000, `settings` (a snapshot; host 0.8.0 doesn't let the server read settings) | `ok{rewrittenPrompt, model, durationMs}` or `error{code, message}` |
+| `prompt-kit.rewrite.start` | `jobId` (made by the client), `actionId` (regex), `agentId` (null on a draft), `workspaceId`, `originalPrompt` ≤ 50,000 | `limitMs`, once the target is resolved; the rewrite goes on |
+| `prompt-kit.rewrite.cancel` | `jobId` | nothing; the model call is aborted |
+| `prompt-kit.rewrite.watch` (subscription) | `jobId` | one event, `ok{rewrittenPrompt, model, durationMs, modelMs}` or `error{code, message}`, then closes |
+| `prompt-kit.actions.enabled` (subscription) | nothing | `ready{actions}` or `unreadable{error}`, at once and after every settings change |
 | `prompt-kit.actions.list` | `customActions`, `actionOverrides` (from settings) | effective bundled + custom actions, including editable instructions and `custom`/`modified` markers, plus `rejected`; switches are **not** applied |
 | `prompt-kit.providers` | `cwd?` | daemon catalog + `available` |
 | `prompt-kit.api.test` | one endpoint + `secretsDir` | a model list or a coded error |
 | `prompt-kit.secrets.write` | `secretsDir`, entry `name`, `value` (null removes) | `ok` or an error message; never a key |
 | `prompt-kit.secrets.status` | `secretsDir`, entry `name` | `stored: boolean` or an error message; never a key |
 
-The pill menu is built from `actions.list`, no static import. The enabled set `E` is computed
-on the client (`client/actions/enabled.ts`). Custom actions live in settings
-(`customActions`) and reach the daemon in the rewrite RPC's `settings` snapshot; the handler
-resolves `actionId` against the same registry, so a custom action has no separate path.
+The daemon reads its own settings for every rewrite, so no client read can stop one. The pills
+follow `actions.enabled`; the enabled set `E` is computed in `shared/action-registry/enabled.ts`.
+`actions.list` serves the settings screen's unsaved draft. A custom action resolves against the
+same registry as a bundled one and has no separate path.
+
+Starting a known `jobId` runs nothing again, and an unknown one is answered `job_lost`, so a
+client whose start call was cut off can ask what became of it.
 
 ---
 
@@ -240,8 +241,8 @@ There are five named extension points, each one directory and one registration s
 
 ## 9. Invariants to keep when editing
 
-1. Never auto-send; only replace Composer text while the snapshot still matches and the pill is
-   still active.
+1. Never auto-send; only replace Composer text that is still what the rewrite started from.
+   What a write replaces is kept, so it can be put back.
 2. Fail closed: a config/pack/transport error is a coded error; it never falls back to a
    different endpoint, model, or transport.
 3. A prompt never enters `argv` or a log; a key never enters settings, logs, RPC, or an error

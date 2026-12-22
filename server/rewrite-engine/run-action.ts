@@ -1,16 +1,18 @@
 import { randomUUID } from "node:crypto";
-import type { PluginHandlerContext } from "@getpaseo/plugin/server";
+import { isActionEnabled } from "../../shared/action-registry/enabled.js";
 import { buildTaskPrompt } from "../../shared/action-registry/wrapper.js";
 import { resolveAction } from "../../shared/action-registry/registry.js";
 import { buildSystemPrompt } from "../../shared/action-registry/rewrite-contract.js";
 import { resolveLanguage } from "../../shared/language-registry/registry.js";
-import type { RewriteInput, RewriteOutput } from "../../shared/rpc.js";
+import type { RewriteOutcome, RewriteStart } from "../../shared/rpc.js";
+import type { PromptKitSettings } from "../../shared/settings.js";
 import type { CodexSessions } from "../transports/cli/codex-sessions.js";
 import type { CliSpawner } from "../transports/cli/process.js";
 import { createTrace, pluginLog } from "../log.js";
-import { runRewrite } from "./engine.js";
+import type { PaseoApi } from "../paseo-types.js";
+import { runRewrite, type RewriteControl } from "./engine.js";
 
-export interface RewriteHandlerDependencies {
+export interface ActionRunnerDependencies {
   /** Test seam: replaces the CLI spawner underneath the rewrite engine. */
   spawn?: CliSpawner;
   /** The warm codex server; the composition root creates one when a test does not. */
@@ -21,19 +23,15 @@ export interface RewriteHandlerDependencies {
   env?: NodeJS.ProcessEnv;
 }
 
-/**
- * Builds the `prompt-kit.rewrite` handler.
- *
- * It owns one job: turn an RPC input into a `runRewrite` call and log the
- * outcome without ever writing prompt or answer text. The spawner is a
- * parameter rather than a module global so a test can drive the handler without
- * launching a real CLI.
- */
-export function createRewriteHandler(dependencies: RewriteHandlerDependencies = {}) {
-  return async function handleRewrite(
-    input: RewriteInput,
-    { paseo }: PluginHandlerContext,
-  ): Promise<RewriteOutput> {
+export type ActionRequest = Omit<RewriteStart, "jobId"> & { settings: PromptKitSettings };
+
+/** Runs one action over one prompt, then logs the outcome without any prompt or answer text. */
+export function createActionRunner(dependencies: ActionRunnerDependencies = {}) {
+  return async function runAction(
+    paseo: PaseoApi,
+    input: ActionRequest,
+    control: RewriteControl = {},
+  ): Promise<RewriteOutcome> {
     let action: ReturnType<typeof resolveAction>;
     try { action = resolveAction(input.actionId, input.settings.customActions, input.settings.actionOverrides); }
     catch { return { status: "error", error: { code: "unknown_action", message: "The action instructions are invalid. Fix them in PromptKit settings." } }; }
@@ -48,10 +46,7 @@ export function createRewriteHandler(dependencies: RewriteHandlerDependencies = 
       };
     }
 
-    const enabled = Object.hasOwn(input.settings.actionEnabled, action.id)
-      ? input.settings.actionEnabled[action.id] === true
-      : action.enabledByDefault;
-    if (!enabled) {
+    if (!isActionEnabled(action, input.settings)) {
       return { status: "error", error: { code: "unknown_action", message: "This action is disabled in PromptKit settings." } };
     }
     const language = resolveLanguage(input.settings.outputLanguage);
@@ -94,6 +89,7 @@ export function createRewriteHandler(dependencies: RewriteHandlerDependencies = 
         ...(dependencies.codex === undefined ? {} : { codex: dependencies.codex }),
         ...(dependencies.fetch === undefined ? {} : { fetch: dependencies.fetch }),
         ...(dependencies.env === undefined ? {} : { env: dependencies.env }),
+        ...control,
         trace,
       },
     );
@@ -125,3 +121,5 @@ export function createRewriteHandler(dependencies: RewriteHandlerDependencies = 
     return output;
   };
 }
+
+export type ActionRunner = ReturnType<typeof createActionRunner>;

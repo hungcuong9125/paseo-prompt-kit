@@ -1,4 +1,4 @@
-import type { RewriteOutput } from "../../shared/rpc.js";
+import type { RewriteOutcome } from "../../shared/rpc.js";
 import { effectiveTimeoutMs, type PromptKitSettings } from "../../shared/settings.js";
 import { noTrace, type Trace } from "../log.js";
 import { resolveTarget } from "../model-resolver/resolver.js";
@@ -7,7 +7,7 @@ import { runApiRewrite } from "../transports/api/runner.js";
 import type { CodexSessions } from "../transports/cli/codex-sessions.js";
 import type { CliSpawner } from "../transports/cli/process.js";
 import { runCliRewrite } from "../transports/cli/runner.js";
-import { RewriteDeadline, rewriteTimeout } from "./deadline.js";
+import { RewriteDeadline, rewriteCancelled, rewriteTimeout } from "./deadline.js";
 import { validateRewriteOutput } from "./output-validator.js";
 
 export interface RewriteRequest {
@@ -20,7 +20,14 @@ export interface RewriteRequest {
   taskPrompt: string;
 }
 
-export interface RewriteDependencies {
+export interface RewriteControl {
+  /** Stops the rewrite, its CLI process or its HTTP call. */
+  signal?: AbortSignal;
+  /** Called once the target is settled; the rewrite makes no Paseo call after it. */
+  onTarget?: () => void;
+}
+
+export interface RewriteDependencies extends RewriteControl {
   settings: PromptKitSettings;
   /** Overrides the request timeout; tests use it to exercise the timeout path. */
   timeoutMs?: number;
@@ -48,15 +55,16 @@ export async function runRewrite(
   paseo: PaseoApi,
   request: RewriteRequest,
   dependencies: RewriteDependencies,
-): Promise<RewriteOutput> {
+): Promise<RewriteOutcome> {
   const startedAt = Date.now();
   const settings = dependencies.settings;
   const timeoutMs = dependencies.timeoutMs ?? effectiveTimeoutMs(settings.timeoutMs);
   const trace = dependencies.trace ?? noTrace;
 
-  const deadline = new RewriteDeadline(timeoutMs);
+  const deadline = new RewriteDeadline(timeoutMs, dependencies.signal);
   try {
   const target = await deadline.wait(resolveTarget(paseo, request.agentId, settings));
+  dependencies.onTarget?.();
   if (!target.ok) {
     trace("target refused", { code: target.error.code, message: target.error.message });
     return { status: "error", error: target.error };
@@ -106,6 +114,7 @@ export async function runRewrite(
           },
         ))());
   const modelMs = Date.now() - modelStartedAt;
+  if (dependencies.signal?.aborted) return rewriteCancelled();
   if (!generated.ok) {
     return { status: "error", error: { code: generated.code, message: generated.message } };
   }
@@ -132,6 +141,7 @@ export async function runRewrite(
     modelMs,
   };
   } catch {
+    if (dependencies.signal?.aborted) return rewriteCancelled();
     if (deadline.signal.aborted) return rewriteTimeout();
     return { status: "error", error: { code: "generation_failed", message: "The rewrite could not complete. Check the provider configuration." } };
   } finally { deadline.dispose(); }

@@ -1,6 +1,6 @@
 # PromptKit
 
-PromptKit is a Paseo plugin that rewrites the prompt in your Composer before you send it. It adds a `PromptKit` pill to the Composer and a `/rewrite <prompt>` slash command. The rewrite replaces the Composer text in your own voice — first person, speaking to the agent — and keeps your language and every protected literal (URLs, absolute paths, shell commands, code blocks, model and tool names).
+PromptKit is a Paseo plugin that rewrites the prompt in your Composer before you send it. It adds a `Rewrite` pill above the Composer of a running agent, on phone, desktop and web. The rewrite replaces the Composer text in your own voice — first person, speaking to the agent — and keeps your language and every protected literal (URLs, absolute paths, shell commands, code blocks, model and tool names).
 
 ![PromptKit rewriting a prompt in the Paseo Composer](docs/images/promptkit-promo.gif)
 
@@ -8,13 +8,17 @@ The rewrite runs one of three ways, chosen in Settings: the agent's own provider
 
 See [CHANGELOG.md](CHANGELOG.md) for release notes. Version **0.7.0** includes editable General instructions, the unified Prompts section, revised samples and stricter action and endpoint settings validation.
 
-## Three ways to run it
+## Rewriting a prompt
 
-- **The pill** — write your prompt, press `PromptKit`. The text is rewritten in place; a leading `/rewrite ` left in the text is ignored. Available once the agent exists, so on a new seat it appears after the first message.
-- **`/rewrite <prompt>`** — type the command with the prompt after it and press Enter. Paseo empties the Composer and hands the text to PromptKit, which puts the `/rewrite …` line straight back, dims it with a light sweep while it works, and then replaces it with the rewrite. A failed rewrite leaves your line in place. Available immediately, including on a new seat before its first message. Because no agent exists yet on a draft, `/rewrite` cannot use `Current agent model`; choose `Dedicated model` or `Direct API` with a selected endpoint and model in Settings, or use the pill once the agent exists.
-- **The PromptKit sheet** (mobile) — write in the Composer as usual and press the pill. A sheet slides up holding your text. With one enabled action it rewrites at once and **Rewrite** runs it again; with several, each action has its own button and nothing runs until you press one. **Send** gives the message to the agent and closes the sheet. It clears the Composer only if it still contains the original snapshot, so a newer draft is kept. **✕** closes the sheet and leaves the Composer untouched.
+Write in the Composer of a running agent. A `Rewrite` pill appears above it.
 
-No path sends the message on its own. You review the result and send it yourself.
+- **Press `Rewrite`.** The pill counts the seconds. **Stop** ends the wait and the model call, and leaves your text as it is.
+- **The rewrite lands in the Composer.** **Undo** puts your own text back, **Redo** the rewrite. Edits you make to either one are kept.
+- **You can keep typing.** Text you changed is never overwritten: the rewrite waits behind **Rewrite ready**. Press it to put the rewrite in; Undo returns what you had typed.
+- **You can leave.** Open another agent, lock the phone or lose the connection: the daemon finishes the rewrite and keeps it for an hour, and Paseo picks it up when it is back. If you left your text alone, the rewrite is in the Composer when you return.
+- **If it fails**, your text is unchanged. Press the warning for the reason, or **Try again**.
+
+Sending or emptying the prompt ends its rewrite. PromptKit never sends a message; you review the result and send it yourself.
 
 ## The General action
 
@@ -25,13 +29,13 @@ No path sends the message on its own. You review the result and send it yourself
 
 ## Requirements
 
-- Paseo `>=0.9.0` (Desktop, Web or mobile). Built and tested against the 0.9.0 plugin SDK.
+- Paseo `>=0.21.2`, on the daemon and in every app you use (phone, desktop or web). Built and typechecked against the 0.21.2 plugin SDK, the first release where a plugin keeps its Composer pills and its open requests across a change of connection.
 - For **Provider CLI**: that provider's CLI on the daemon's `PATH`, and a model it can reach.
 - For **Direct API**: an endpoint URL, a model id, and a key — see [API keys](#api-keys).
 
 ## Install from npm (recommended)
 
-PromptKit is published on npm as [`paseo-prompt-kit`](https://www.npmjs.com/package/paseo-prompt-kit). On Paseo 0.9:
+PromptKit is published on npm as [`paseo-prompt-kit`](https://www.npmjs.com/package/paseo-prompt-kit). With Paseo 0.21.2 or later:
 
 ```bash
 paseo plugin add npm:paseo-prompt-kit
@@ -87,7 +91,7 @@ Open PromptKit's settings from Paseo Settings → Plugins → the `…` menu on 
 
 The screen reads top to bottom in setup order:
 
-1. **Actions** — one switch per action, bundled or custom; up to 6 can be on. One enabled action makes the pill rewrite at once; two or more make it a menu (on mobile, one button per action in the sheet); none hides the pill. A lone action shows as **Always on**, with no switch. Saving refreshes pills in this client; other clients refresh within 15 seconds.
+1. **Actions** — one switch per action, bundled or custom; up to 6 can be on. One enabled action shows as the `Rewrite` pill; two or more show one pill each, under their own names; none shows no pill. A lone action shows as **Always on**, with no switch. Saving updates the pills in every open Paseo app.
 2. **Prompts** — General, your custom prompts and **Add prompt** share one card. Press **Edit** beside General to change its rewrite and task instructions directly, then **Save**. Its identity stays `general`: editing does not create another action or turn the direct button into a menu. **Discard** removes unsaved edits. **Reset to default** requires confirmation and removes only that prompt's override, not endpoint or model settings. Core rules remain visible and read-only.
    **Add prompt** creates an optional additional action, written as action-pack JSON. It opens a sample (Blank template, Find the cause, Plan first, Review, Testable requirements, Session handoff, or a copy of one of yours); change the id, title and instructions, press **Apply** to check the JSON, then **Save**. Apply or cancel the custom editor before saving other settings. Existing custom actions are not automatically deleted or merged into General.
 3. **Rewrite engine** — Transport, Model source (Provider CLI only) and Output language. Every other section appears only when these need it.
@@ -109,7 +113,7 @@ The screen reads top to bottom in setup order:
 
 Choose **Apply** to validate the JSON and add it to the settings draft, then **Save** to persist it. Samples are copied, not linked: updating the plugin does **not** overwrite custom prompts you already saved. Reopen **Add prompt** to inspect a revised sample and copy the desired instructions into your existing prompt deliberately.
 
-Adding another enabled prompt makes the pill a menu; editing General does not. To keep one-click rewriting, leave only the prompt you want enabled under **Actions**. Samples improve the instructions, but are not a guarantee of model output quality: review the rewritten message before sending it.
+Adding another enabled prompt adds a pill; editing General does not. To keep the single `Rewrite` pill, leave only the prompt you want enabled under **Actions**. Samples improve the instructions, but are not a guarantee of model output quality: review the rewritten message before sending it.
 
 ### Transport
 
@@ -154,7 +158,7 @@ Choose an endpoint — presets and your saved custom endpoints are listed A–Z 
 
 ### Advanced
 
-- `Timeout (ms)`: how long a rewrite may run, default `25000`, allowed range `1000`–`600000`. The daemon drops a plugin call at 30 s, so a rewrite stops at 27 s whatever the setting says and reports its own timeout; the screen notes when a budget above that cannot be reached.
+- `Timeout (ms)`: how long a rewrite may run, default `25000`, allowed range `1000`–`600000`. A rewrite stops at 27 s whatever the setting says; the screen notes when a budget above that cannot be reached.
 - `Debug log`: off by default. Off, the plugin log gets one line per rewrite, `rewrite success` with `durationMs` (the whole call) and `modelMs` (the model call alone, so a slow rewrite is blamed on the endpoint or on the plugin), or `rewrite failed` with the error code. On, it also gets `debug` lines tagged with one `request=` id: the resolved target, CLI arguments with the system prompt reduced to its length, exit code, timing and output lengths, or the HTTP origin, status and rate-limit headers, and why an answer was refused (`reason=`, plus the kind and count of the protected literals it lost in `lost=`). No line carries text from your draft or the model's answer: response bodies and CLI output are recorded as lengths, and so is a rate-limit header that holds anything but limits and times. The lines do name agent and workspace ids, the provider, the model and the endpoint host. CLI failures return a fixed message with the family and, when available, exit code; raw provider errors, stderr and spawn exceptions are not forwarded to the UI or debug trace because they may echo prompts or credentials. HTTP error text appears on screen only, never in the log; it is scrubbed for the known credential and account id before truncation but can still quote your prompt, so read an on-screen error before sharing it. See [Reporting a bug](#reporting-a-bug).
 - `CLI per provider` (Provider CLI): lists only the providers you have overridden, plus an Add row. A provider named after its CLI (for example `pi` or `codex`) resolves on its own and needs no entry; an unresolved provider is refused, never guessed.
 - `Endpoint per provider` (Direct API): lists only mapped providers, plus an Add row. Pressing the pill in an agent of a mapped provider sends that agent's own model to the endpoint over HTTP. A mapped provider ignores the Model chosen under API endpoint.
@@ -314,11 +318,11 @@ Every one of these leaves the Composer text untouched.
 
 ## Limitations
 
-- In-place rewriting works on Desktop and Web only: the mobile app renders the Composer as a native text input with no DOM, and Paseo 0.9.0 exposes no plugin API for Composer text. On mobile the `PromptKit` pill opens the **PromptKit sheet** instead (see above); it reads and clears the Composer through the app's React tree rather than the DOM, which a Paseo update can break in the same way. Nothing is copied or sent on its own. `/rewrite` is not available on mobile. On Web, writes require an unambiguous visible Composer with matching workspace and agent identity evidence.
-- Requires Paseo `>=0.9.0`. Because text access depends on the Composer DOM (or, on mobile, the React tree), a Paseo UI change can break it even when the public plugin SDK is compatible.
-- PromptKit refuses to replace text if the bound Composer becomes unavailable, its identity changes, or its text no longer matches the starting snapshot. Web identity checks depend on private React Fiber fields as well as DOM visibility; missing or conflicting evidence fails closed.
+- A new agent tab before its first message, and the New workspace screen, have no `Rewrite` pill: Paseo shows pills only above a running agent's Composer.
+- A finished rewrite is held in the daemon's memory. If Paseo or the plugin restarts before it was picked up, PromptKit says so and you try again.
+- Paseo tells a plugin about a keystroke once it is drawn. A letter typed in the very instant the rewrite lands (one frame, under 20 ms) can be replaced with it.
 - Only `General` ships. Any other action is a custom action you write in Settings, or a pack you bundle as a JSON file — see `docs/EXTENDING.md`.
-- A rewrite has at most 27 seconds, because the daemon drops a plugin call at 30 s. The API transport does not stream, and a slow CLI model can take longer (`opencode` with `zcode/glm-5.3-flash` took about 33 s); PromptKit then reports its own timeout. Use a faster model or the Direct API transport.
+- A rewrite has at most 27 seconds. The API transport does not stream, and a slow CLI model can take longer (`opencode` with `zcode/glm-5.3-flash` took about 33 s); PromptKit then reports its own timeout. Use a faster model or the Direct API transport.
 - No OAuth or token refresh: an endpoint uses a static key. A provider that needs an interactive login is better served by the CLI transport.
 
 ## Reporting a bug
@@ -334,5 +338,5 @@ The host compiler accepts only `client/`, `server/` and `shared/` at the root, s
 
 ## License
 
-MIT — see `LICENSE`. PromptKit contains no copied upstream code. The Composer text access pattern follows [paseo-emoji](https://github.com/YoseptF/paseo-emoji) (MIT); the plugin runs on [Paseo](https://github.com/getpaseo/paseo) (Apache-2.0) through its public plugin SDK.
+MIT — see `LICENSE`. PromptKit contains no copied upstream code. The plugin runs on [Paseo](https://github.com/getpaseo/paseo) (Apache-2.0) through its public plugin SDK.
 </content>

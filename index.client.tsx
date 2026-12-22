@@ -1,65 +1,21 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
-import type { ActionPack, ActionOverrides } from "./shared/action-registry/schema.js";
-import { actionsListRpc } from "./shared/rpc.js";
-import { createWebComposerAdapter } from "./client/composer-bridge/web.js";
 import { PLUGIN_ICON } from "./client/icon.js";
-import { createSettingsReader } from "./client/settings/read-settings.js";
-import { onSettingsSaved } from "./client/settings/settings-saved.js";
-import { registerRewriteCommand } from "./client/commands/rewrite-command.js";
-import { registerAgentPills } from "./client/pills/agent-pills.js";
-import { createRewriteRunner } from "./client/pills/rewrite-runner.js";
-import { createRewriteStatusBus } from "./client/pills/rewrite-status.js";
-import { watchPillTint } from "./client/pills/pill-tint.js";
+import { createRewritePills } from "./client/pills/rewrite-pills.js";
+import { watchChoices } from "./client/rewrite/choices.js";
+import { createRewrites } from "./client/rewrite/rewrites.js";
 import { PromptKitSettingsScreen } from "./client/settings/settings-screen.js";
-import { createRewriteSheet, locateComposerFromProbe } from "./client/sheet/rewrite-sheet.js";
 
-/**
- * Client contribution: a Composer pill per live agent, the `/rewrite` slash
- * command, and the settings screen. Without a Composer DOM (native mobile) the
- * pill is a popover sheet instead of an in-place rewrite.
- */
 // Declared, not re-exported: the host snapshots the CJS export table eagerly, before a
 // module-scope `var` for a re-exported binding would have been assigned.
 export default function contribute(client: PluginClientContext): () => void {
-  const readSettings = createSettingsReader(client.rpc);
-  const listActions = async (customActions: readonly ActionPack[], actionOverrides: ActionOverrides = {}) => {
-    const output = await client.rpc(actionsListRpc, { customActions: [...customActions], actionOverrides });
-    // Fail closed on a malformed registry instead of registering a pill with an
-    // unknown enabled set.
-    if (!Array.isArray(output.actions)) {
-      throw new Error("prompt-kit.actions.list returned no action list");
-    }
-    return output.actions;
-  };
+  const rewrites = createRewrites(client);
+  const choices = watchChoices(client);
 
-  const statuses = createRewriteStatusBus();
-  const composerSupported = createWebComposerAdapter().isSupported();
-  const removePills = registerAgentPills(
-    client,
-    (agent, isActive) => {
-      const runner = createRewriteRunner({
-        adapter: createWebComposerAdapter({ agentId: agent.agentId, workspaceId: agent.workspaceId }),
-        rpc: client.rpc,
-        readSettings,
-        agentId: agent.agentId,
-        workspaceId: agent.workspaceId,
-        isActive,
-        onStatus: (status) => statuses.publish(agent, status),
-      });
-      return (actionId) => runner.run(actionId);
-    },
-    {
-      listActions,
-      readSettings,
-      onSettingsSaved,
-      statuses,
-      ...(composerSupported ? {} : { popover: createRewriteSheet(locateComposerFromProbe) }),
-    },
-  );
-
-  const stopTint = composerSupported ? watchPillTint(document) : () => {};
-  const removeCommand = registerRewriteCommand(client, { listActions, readSettings, statuses });
-
+  const removePills = client.addComposerPillItem({
+    id: "rewrite",
+    title: "Rewrite prompt",
+    Component: createRewritePills(rewrites, choices),
+  });
   const removeSettingsScreen = client.addSettingsScreen({
     id: "prompt-kit",
     title: "Settings",
@@ -69,10 +25,8 @@ export default function contribute(client: PluginClientContext): () => void {
 
   return () => {
     removePills();
-    removeCommand();
-    stopTint();
     removeSettingsScreen();
+    choices.close();
+    rewrites.close();
   };
 }
-
-export type { PluginClientContext };

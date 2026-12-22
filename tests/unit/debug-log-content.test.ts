@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createRewriteHandler, type RewriteHandlerDependencies } from "../../server/rewrite-engine/handler.js";
+import { createActionRunner, type ActionRunnerDependencies } from "../../server/rewrite-engine/run-action.js";
 import type { CodexConnection, CodexNotification } from "../../server/transports/cli/codex-app-server.js";
 import { createCodexSessions } from "../../server/transports/cli/codex-sessions.js";
 import type { CliRunResult } from "../../server/transports/cli/process.js";
@@ -40,11 +40,12 @@ afterEach(() => {
 /** Runs one rewrite of DRAFT with Debug log on; returns the error code and the whole log. */
 async function rewrite(
   overrides: Record<string, unknown>,
-  dependencies: RewriteHandlerDependencies,
+  dependencies: ActionRunnerDependencies,
   provider = "pi",
 ): Promise<{ code: string | null; log: string }> {
   const harness = createRewriteHarness({ agent: { provider, runtimeInfo: { provider } } });
-  const output = await createRewriteHandler(dependencies)(
+  const output = await createActionRunner(dependencies)(
+    harness.paseo,
     {
       actionId: "general",
       agentId: "agent-1",
@@ -52,7 +53,6 @@ async function rewrite(
       originalPrompt: DRAFT,
       settings: await settings({ debugLog: true, ...overrides }),
     },
-    { paseo: harness.paseo } as never,
   );
   const log = lines.join("\n");
   expect(log).toContain("debug rewrite start ");

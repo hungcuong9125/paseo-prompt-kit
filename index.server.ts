@@ -5,29 +5,30 @@ import {
   actionsListRpc,
   apiTestRpc,
   providerCatalogRpc,
-  rewriteRpc,
   secretsStatusRpc,
   secretsWriteRpc,
   type ApiTestOutput,
   type ProviderCatalogOutput,
 } from "./shared/rpc.js";
-import { promptKitSettings } from "./shared/settings.js";
 import { testApiEndpoint } from "./server/transports/api/runner.js";
 import { hasApiKey, writeApiKey } from "./server/transports/api/secrets-store.js";
 import { readProviderCatalog } from "./server/model-resolver/provider-catalog.js";
-import { createRewriteHandler, type RewriteHandlerDependencies } from "./server/rewrite-engine/handler.js";
+import { serveEnabledActions } from "./server/enabled-actions.js";
+import { serveRewriteJobs } from "./server/rewrite-engine/job-handlers.js";
+import { createActionRunner, type ActionRunnerDependencies } from "./server/rewrite-engine/run-action.js";
+import { registerStoredSettings } from "./server/stored-settings.js";
 import { createCodexSessions } from "./server/transports/cli/codex-sessions.js";
 import { pluginLog } from "./server/log.js";
 
 /**
- * The composition root. `dependencies` exists so a test can drive the rewrite
- * RPC without launching a real CLI; the host calls this with one argument.
+ * The composition root. `dependencies` exists so a test can drive a rewrite
+ * without launching a real CLI; the host calls this with one argument.
  */
 export default function contribute(
   server: PluginServerContext,
-  dependencies: RewriteHandlerDependencies = {},
+  dependencies: ActionRunnerDependencies = {},
 ) {
-  server.registerSettings(promptKitSettings);
+  const settings = registerStoredSettings(server);
 
   const rejected = listRejectedPacks();
   if (rejected.length > 0) {
@@ -47,7 +48,8 @@ export default function contribute(
 
   // One warm codex server for the plugin's lifetime, started on the first codex rewrite.
   const codex = dependencies.codex ?? createCodexSessions();
-  server.handle(rewriteRpc, createRewriteHandler({ ...dependencies, codex }));
+  const stopJobs = serveRewriteJobs(server, settings, createActionRunner({ ...dependencies, codex }));
+  serveEnabledActions(server, settings);
 
   server.handle(actionsListRpc, (input) => summarizeActions(input.customActions, input.actionOverrides));
 
@@ -97,5 +99,8 @@ export default function contribute(
     return result.ok ? { status: "ok" as const, stored: result.stored } : { status: "error" as const, message: result.message };
   });
 
-  return () => codex.close();
+  return () => {
+    stopJobs();
+    return codex.close();
+  };
 }

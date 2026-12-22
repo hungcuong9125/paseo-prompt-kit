@@ -44,7 +44,7 @@ export function describeReadiness(input: ReadinessInput): Readiness {
     return {
       kind: "blocked",
       path,
-      reason: "No action is enabled, so the Composer shows no PromptKit pill.",
+      reason: "No action is enabled, so the Composer shows no Rewrite pill.",
     };
   }
 

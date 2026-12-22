@@ -36,3 +36,8 @@ export const rewriteTimeout = () => ({
   status: "error" as const,
   error: { code: "timeout" as const, message: "The rewrite exceeded its time budget; your draft was kept." },
 });
+
+export const rewriteCancelled = () => ({
+  status: "error" as const,
+  error: { code: "cancelled" as const, message: "The rewrite was stopped; your draft was kept." },
+});

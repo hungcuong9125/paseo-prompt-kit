@@ -21,7 +21,7 @@ General rules (from `AGENTS.md`):
 
 Full guide: `docs/guides/action-packs.md`.
 
-**Result:** a new entry in the pill menu, running through the same path as `general`, **no
+**Result:** a new pill above the Composer, running through the same path as `general`, **no
 TypeScript edits**. A personal action needs no file at all: Settings → Custom actions stores the
 same JSON in settings.
 
@@ -47,7 +47,7 @@ same JSON in settings.
    - `paseo plugin reload prompt-kit` then `paseo plugin logs prompt-kit`: no
      `action packs rejected` line.
    - Open Settings → the **Actions** section has a new switch; enabling two or more actions
-     turns the pill into a menu.
+     shows one pill each.
 
 Constraints: `system`/`task` ≤ 50,000 characters, `schemaVersion` = 1, `context.mode` =
 `prompt-only`, `output.mode` = `replace-composer`. An unknown field ⇒ the pack is rejected

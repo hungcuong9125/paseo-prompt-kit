@@ -52,7 +52,7 @@ describe("describeReadiness", () => {
     const result = await readiness({}, CATALOG, 0);
     expect(result.kind).toBe("blocked");
     if (result.kind !== "blocked") throw new Error("expected blocked");
-    expect(result.reason).toContain("no PromptKit pill");
+    expect(result.reason).toContain("no Rewrite pill");
   });
 
   it("waits for the catalog only when a dedicated CLI selection needs it", async () => {

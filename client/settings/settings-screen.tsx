@@ -13,7 +13,7 @@ import {
 } from "../../shared/rpc.js";
 import type { ActionPack, ActionOverrides } from "../../shared/action-registry/schema.js";
 import { promptKitSettings } from "../../shared/settings.js";
-import { describeEnabledLimit, enabledActions } from "../actions/enabled.js";
+import { describeEnabledLimit, enabledActions } from "../../shared/action-registry/enabled.js";
 import { useSettingsDraft } from "./draft.js";
 import { describeReadiness } from "./readiness.js";
 import { BundledPromptsSection } from "./sections/bundled-prompts-section.js";

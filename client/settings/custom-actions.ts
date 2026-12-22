@@ -1,7 +1,7 @@
 import { actionPackSchema, type ActionPack } from "../../shared/action-registry/schema.js";
 import type { ActionSummary } from "../../shared/rpc.js";
 import type { PromptKitSettings } from "../../shared/settings.js";
-import { MAX_ENABLED_ACTIONS, enabledActions } from "../actions/enabled.js";
+import { MAX_ENABLED_ACTIONS, enabledActions } from "../../shared/action-registry/enabled.js";
 
 export type ParsedAction = { ok: true; pack: ActionPack } | { ok: false; error: string };
 

@@ -2,12 +2,16 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createPaseoApi } from "@getpaseo/client";
 import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
+import { createActionRunner } from "../../server/rewrite-engine/run-action.js";
 import type { ApiEndpoint } from "../../shared/api-protocol.js";
+import type { RewriteOutcome } from "../../shared/rpc.js";
+import { promptKitSettingsSchema, type PromptKitSettings } from "../../shared/settings.js";
 
 /**
- * Live API transport probe: the third path, through the real daemon, against a
- * real endpoint.
+ * Live API transport probe: the third path, with the real daemon's Paseo API, against a
+ * real endpoint. The engine runs in this process, so the settings saved on the host stay out of it.
  *
  * Opt-in for the same two reasons as the live daemon probe: it spends real model
  * calls, and it needs a key that CI does not have. The key is read from the
@@ -21,7 +25,6 @@ import type { ApiEndpoint } from "../../shared/api-protocol.js";
  */
 
 const DAEMON_URL = process.env.PASEO_DAEMON_URL ?? "ws://127.0.0.1:6767/ws";
-const PLUGIN_ID = "prompt-kit";
 
 /**
  * One endpoint per protocol, each gated on its own key being present. A protocol
@@ -65,14 +68,6 @@ const ENDPOINTS: readonly ApiEndpoint[] = [
 
 const ORIGINAL = "sửa lỗi đăng nhập trong /Volumes/DataSSD/app/login.ts, chạy npm run gate";
 const LITERALS = ["/Volumes/DataSSD/app/login.ts", "npm run gate"];
-
-interface RewriteResult {
-  status: string;
-  rewrittenPrompt?: string;
-  model?: { provider: string; model: string | null };
-  durationMs?: number;
-  error?: { code: string; message: string };
-}
 
 let client: DaemonClient | null = null;
 let unavailableReason: string | null = null;
@@ -118,7 +113,7 @@ beforeAll(async () => {
       url: DAEMON_URL,
       clientId: `prompt-kit-live-api-${process.pid}`,
       clientType: "cli",
-      appVersion: "0.8.0",
+      appVersion: "0.21.2",
       connectTimeoutMs: 5_000,
     });
     await client.connect();
@@ -131,13 +126,6 @@ beforeAll(async () => {
     if (!workspaceId) {
       unavailableReason = `primary agent has no workspaceId: ${id}`;
       return;
-    }
-    try {
-      await client.installDirectoryPlugin(path.resolve(process.cwd()));
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (!message.includes("already configured")) throw error;
-      await client.reloadPlugin(PLUGIN_ID);
     }
   } catch (error) {
     unavailableReason = `${DAEMON_URL} unusable: ${
@@ -159,30 +147,14 @@ function requireLive(context: { skip: (reason: string) => void }): boolean {
   return true;
 }
 
-async function rewriteWith(settings: Record<string, unknown>): Promise<RewriteResult> {
-  const output = await client!.invokePluginRpc(PLUGIN_ID, "prompt-kit.rewrite", {
+async function rewriteWith(settings: Partial<PromptKitSettings>): Promise<RewriteOutcome> {
+  return createActionRunner()(createPaseoApi(client!), {
     actionId: "general",
     agentId,
-    workspaceId,
+    workspaceId: workspaceId!,
     originalPrompt: ORIGINAL,
-    settings: {
-      modelMode: "dedicated",
-      transport: "api",
-      dedicatedProvider: null,
-      dedicatedModel: null,
-      dedicatedThinkingOptionId: null,
-      providerCli: {},
-      apiEndpoints: [],
-      apiEndpointId: null,
-      apiModel: null,
-      apiEndpointByProvider: {},
-      secretsDir,
-      timeoutMs: 60_000,
-      actionEnabled: {},
-      ...settings,
-    },
+    settings: promptKitSettingsSchema.parse({ transport: "api", secretsDir, timeoutMs: 60_000, ...settings }),
   });
-  return output as RewriteResult;
 }
 
 describe("live daemon: api transport", () => {
@@ -202,37 +174,18 @@ describe("live daemon: api transport", () => {
         apiModel: model,
       });
 
-      expect(result.status, JSON.stringify(result.error)).toBe("ok");
-      const text = result.rewrittenPrompt ?? "";
+      if (result.status !== "ok") throw new Error(JSON.stringify(result.error));
+      const text = result.rewrittenPrompt;
       expect(text.trim().length).toBeGreaterThan(0);
       for (const literal of LITERALS) {
         expect(text, literal).toContain(literal);
       }
-      expect(result.model?.provider).toBe(endpoint.id);
+      expect(result.model.provider).toBe(endpoint.id);
       console.log(
         `[live-api-${endpoint.protocol}] model=${model} durationMs=${result.durationMs}`,
       );
     }, 120_000);
   }
-
-  // The key reaches the server through `secrets.json`, not through the settings
-  // document: the document carries the name only.
-  it("reads the key from secrets.json and never from the settings document", async (context) => {
-    if (!requireLive(context)) return;
-    const endpoint = ENDPOINTS.find((candidate) => keys[candidate.apiKeyEnv] !== undefined);
-    if (!endpoint) {
-      context.skip("no API key is set for any probe endpoint");
-      return;
-    }
-    const stored = (await client!.invokePluginRpc(PLUGIN_ID, "settings.prompt-kit.read", {})) as {
-      values?: unknown;
-    };
-    // Whatever the host holds, it must not contain a key value.
-    const serialized = JSON.stringify(stored.values ?? {});
-    for (const value of Object.values(keys)) {
-      expect(serialized).not.toContain(value);
-    }
-  });
 
   // Fails if a missing key is not reported, or if the message leaks a value.
   it("fails closed with missing_api_key, naming the variable and not a value", async (context) => {
@@ -243,14 +196,13 @@ describe("live daemon: api transport", () => {
       apiEndpointId: endpoint.id,
       apiModel: endpoint.models[0]!,
     });
-    expect(result.status).toBe("error");
-    expect(result.error?.code).toBe("missing_api_key");
-    expect(result.rewrittenPrompt).toBeUndefined();
-    expect(result.error?.message).toContain("PROMPTKIT_ABSENT_KEY_9f31");
+    if (result.status !== "error") throw new Error("a missing key was not refused");
+    expect(result.error.code).toBe("missing_api_key");
+    expect(result.error.message).toContain("PROMPTKIT_ABSENT_KEY_9f31");
     for (const value of Object.values(keys)) {
-      expect(result.error?.message).not.toContain(value);
+      expect(result.error.message).not.toContain(value);
     }
-    console.log(`[live-api-no-key] code=${result.error?.code} message=${result.error?.message}`);
+    console.log(`[live-api-no-key] code=${result.error.code} message=${result.error.message}`);
   });
 
   // Fails if an endpoint id that no endpoint defines is guessed at instead of refused.
@@ -261,9 +213,9 @@ describe("live daemon: api transport", () => {
       apiEndpointId: "no-such-endpoint",
       apiModel: "any-model",
     });
-    expect(result.status).toBe("error");
-    expect(result.error?.code).toBe("api_endpoint_unknown");
-    console.log(`[live-api-unknown] code=${result.error?.code}`);
+    if (result.status !== "error") throw new Error("an unknown endpoint was not refused");
+    expect(result.error.code).toBe("api_endpoint_unknown");
+    console.log(`[live-api-unknown] code=${result.error.code}`);
   });
 
   // The API transport must not require a CLI family: the point of the path is that
@@ -283,7 +235,7 @@ describe("live daemon: api transport", () => {
       apiEndpointId: endpoint.id,
       apiModel: endpoint.models[0]!,
     });
-    expect(result.status, JSON.stringify(result.error)).toBe("ok");
+    expect(result.status, JSON.stringify(result)).toBe("ok");
 
     const after = await client!.fetchAgents({ filter: {}, page: { limit: 200 } });
     expect(new Set(after.entries.map((entry) => entry.agent.id))).toEqual(before);

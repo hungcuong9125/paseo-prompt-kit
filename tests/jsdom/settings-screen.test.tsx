@@ -32,7 +32,7 @@ vi.mock("@getpaseo/plugin/client", () => ({
 
 import { PromptKitSettingsScreen } from "../../client/settings/settings-screen.js";
 import { ACTION_SAMPLES } from "../../client/settings/action-samples.js";
-import { MAX_ENABLED_ACTIONS } from "../../client/actions/enabled.js";
+import { MAX_ENABLED_ACTIONS } from "../../shared/action-registry/enabled.js";
 import { summarizeActions } from "../../shared/action-registry/registry.js";
 import type { ActionPack, ActionOverrides } from "../../shared/action-registry/schema.js";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
@@ -247,7 +247,7 @@ describe("status bar", () => {
   it("explains that a disabled-everything document hides the pill", async () => {
     holder.state = readyState({ actionEnabled: { general: false } });
     const view = await render();
-    expect(statusText(view)).toContain("no PromptKit pill");
+    expect(statusText(view)).toContain("no Rewrite pill");
   });
 
   it("refuses the API transport until an endpoint is chosen or a provider is mapped", async () => {
