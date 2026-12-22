@@ -584,16 +584,13 @@
       ${modelSheet()}`;
   }
 
+  // Paseo's own list: a plugin cannot add a row status here, so PromptKit shows nothing on it.
   function sessionsScreen() {
-    const status = (key) => {
-      const ph = S.pk[key].phase;
-      return ph === "running" || ph === "checking" ? '<span class="muted small">PromptKit rewriting…</span>' : ph === "ready" ? '<span class="accent-text small">Rewrite ready</span>' : "";
-    };
     return `<header class="appbar"><span class="iconbtn inert">${I("chat", 20)}</span><div class="appbar-title"><b>Sessions</b></div></header>
       <main class="sessions">
         <div class="sess-group">${I("folder", 16)}<b>${esc(C.agentRepo)}</b></div>
-        <button class="sess-row" data-act="goto" data-screen="agent"><span class="grow"><b>${esc(C.agentTitle)}</b>${status("a1")}</span>${I("chevronRight", 16, "muted")}</button>
-        <button class="sess-row" data-act="goto" data-screen="other"><span class="grow"><b>${esc(C.otherTitle)}</b>${status("a2")}</span>${I("chevronRight", 16, "muted")}</button>
+        <button class="sess-row" data-act="goto" data-screen="agent"><span class="grow"><b>${esc(C.agentTitle)}</b></span>${I("chevronRight", 16, "muted")}</button>
+        <button class="sess-row" data-act="goto" data-screen="other"><span class="grow"><b>${esc(C.otherTitle)}</b></span>${I("chevronRight", 16, "muted")}</button>
         <button class="sess-row new" data-act="goto" data-screen="draft">${I("plus", 18)}<span class="grow"><b>New workspace</b><span class="muted small">First prompt, no agent yet</span></span></button>
       </main>${homeBar()}`;
   }
@@ -1047,7 +1044,7 @@
     },
     "returned-lost": () => Object.assign(S.pk.a1, { phase: "interrupted", sheet: true, source: C.shortOriginal }),
     "other-chat-mid-wait": () => {
-      S.screen = "sessions";
+      S.screen = "other";
       Object.assign(S.pk.a1, { phase: "running", source: C.shortOriginal }, AGO(7000));
     },
     "back-from-other-chat": () => {
