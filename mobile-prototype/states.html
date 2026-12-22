@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PromptKit on a phone — every state</title>
+    <style>
+      body {
+        margin: 0;
+        background: #0e100f;
+        color: #e7e9e8;
+        font: 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      }
+      header {
+        padding: 20px 24px 8px;
+      }
+      header a {
+        color: #7ccba0;
+      }
+      .controls button {
+        margin: 6px 6px 0 0;
+        min-height: 36px;
+        padding: 0 12px;
+        border-radius: 8px;
+        border: 1px solid #2e3231;
+        background: transparent;
+        color: inherit;
+      }
+      .controls button.on {
+        background: #20744a;
+        border-color: #20744a;
+      }
+      .grid {
+        display: grid;
+        gap: 16px;
+        padding: 16px 24px 40px;
+        justify-content: start;
+      }
+      .state h2 {
+        font-size: 14px;
+        font-weight: 600;
+        margin: 8px 0;
+        grid-column: 1 / -1;
+      }
+      .pair {
+        display: flex;
+        gap: 16px;
+      }
+      iframe {
+        border: 0;
+        display: block;
+        background: #000;
+        border-radius: 12px;
+      }
+      body.bare header,
+      body.bare .state h2 {
+        display: none;
+      }
+      body.bare .grid {
+        padding: 0;
+      }
+      body.bare iframe {
+        border-radius: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <b>PromptKit on a phone — every state, dark and light</b>
+      <div>Each frame is the live prototype pinned to one state. <a href="index.html">Open the clickable prototype</a>.</div>
+      <div class="controls" id="controls"></div>
+    </header>
+    <div class="grid" id="grid"></div>
+    <script>
+      const ORDER = [
+        "agent-idle", "one-action-waiting", "result-short", "result-original", "used-in-composer", "undo-restored",
+        "six-actions", "hidden-while-working", "ready-on-pill", "changed-while-working", "long-waiting", "long-result-top",
+        "long-result-scrolled", "error", "error-details", "timeout", "left-app", "returned-checking", "returned-ready",
+        "returned-lost", "other-chat-mid-wait", "back-from-other-chat", "empty-composer", "draft-composer", "draft-no-model",
+        "draft-ready-to-run", "draft-waiting", "draft-result", "draft-used", "draft-reopened-used",
+      ];
+      const q = new URLSearchParams(location.search);
+      const size = q.get("size") === "large" ? "large" : "small";
+      const from = Number(q.get("from") || 0);
+      const count = Number(q.get("count") || ORDER.length);
+      const dims = size === "large" ? [430, 932] : [375, 667];
+      if (q.has("bare")) document.body.classList.add("bare");
+      document.getElementById("controls").innerHTML = ["small", "large"]
+        .map((s) => `<button class="${s === size ? "on" : ""}" onclick="location.search='?size=${s}'">${s === "small" ? "Small 375×667" : "Large 430×932"}</button>`)
+        .join("");
+      document.getElementById("grid").innerHTML = ORDER.slice(from, from + count)
+        .map((id, i) => {
+          const n = String(from + i + 1).padStart(2, "0");
+          const frame = (theme) =>
+            `<iframe title="${id} ${theme}" width="${dims[0]}" height="${dims[1]}" src="index.html?shot=1&state=${id}&theme=${theme}"></iframe>`;
+          return `<section class="state"><h2>${n} · ${id}</h2><div class="pair">${frame("dark")}${frame("light")}</div></section>`;
+        })
+        .join("");
+    </script>
+  </body>
+</html>
