@@ -571,6 +571,12 @@ body.device .phone {
   display: flex;
   gap: 10px;
 }
+.card-row.stack {
+  flex-direction: column;
+}
+.card-row.stack .btn {
+  flex: none;
+}
 .btn {
   flex: 1;
   min-width: 0;

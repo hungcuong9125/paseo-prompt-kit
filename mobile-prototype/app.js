@@ -509,7 +509,7 @@
     let inner;
     if (isUsed(key)) {
       inner = `<div class="note ok">${I("check", 16)}<span>The rewrite is in your Composer.</span></div>
-        <div class="card-row">${btn("restoreDraft", "Restore original", "secondary", "undo")}${btn("againDraft", "Try again", "secondary", "refresh")}</div>`;
+        <div class="card-row stack">${btn("restoreDraft", "Restore original", "secondary", "undo")}${btn("againDraft", "Try again", "secondary", "refresh")}</div>`;
     } else if (pk.phase === "running" || pk.phase === "checking") {
       inner = `<div class="wait-head small"><span class="spin"></span><div><b>Rewriting</b><span>${esc(action(pk.actionId).title)} · ${esc(S.draft.model || "")}</span></div><span class="elapsed" data-elapsed="${key}">${secs(pk.elapsedMs)}</span></div>
         <div class="bar"><i></i></div>
