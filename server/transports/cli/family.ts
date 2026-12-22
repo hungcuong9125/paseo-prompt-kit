@@ -51,12 +51,8 @@ export interface SessionCliFamily {
 
 export type CliFamily = ProcessCliFamily | SessionCliFamily;
 
-/** The value `pick` finds in the last event of a JSONL stream that has one. */
-function lastJsonlText(
-  stdout: string,
-  pick: (event: Record<string, unknown>) => string | null,
-): string | null {
-  let found: string | null = null;
+/** The JSON objects of a JSONL stream, in order; any other line is skipped. */
+function* jsonlEvents(stdout: string): Generator<Record<string, unknown>> {
   for (const line of stdout.split("\n")) {
     const trimmed = line.trim();
     if (trimmed === "" || !trimmed.startsWith("{")) continue;
@@ -66,8 +62,18 @@ function lastJsonlText(
     } catch {
       continue;
     }
-    if (event === null || typeof event !== "object") continue;
-    const text = pick(event as Record<string, unknown>);
+    if (event !== null && typeof event === "object") yield event as Record<string, unknown>;
+  }
+}
+
+/** The value `pick` finds in the last event of a JSONL stream that has one. */
+function lastJsonlText(
+  stdout: string,
+  pick: (event: Record<string, unknown>) => string | null,
+): string | null {
+  let found: string | null = null;
+  for (const event of jsonlEvents(stdout)) {
+    const text = pick(event);
     if (text !== null && text.trim() !== "") found = text;
   }
   return found;
@@ -116,6 +122,15 @@ function piMessageText(message: unknown): string | null {
   return parts.length === 0 ? null : parts.join("\n");
 }
 
+/** The message of pi's last turn. pi retries a failed request itself, so only that turn is the outcome. */
+function piLastTurn(stdout: string): unknown {
+  let message: unknown = null;
+  for (const event of jsonlEvents(stdout)) {
+    if (event.type === "turn_end") message = event.message;
+  }
+  return message;
+}
+
 export const piFamily: ProcessCliFamily = {
   kind: "process",
   id: "pi",
@@ -145,20 +160,16 @@ export const piFamily: ProcessCliFamily = {
     args.push(`@${request.promptFilePath}`);
     return { command: "pi", args, env: {} };
   },
-  parseOutput: (stdout) =>
-    lastJsonlText(stdout, (event) =>
-      event.type === "turn_end" ? piMessageText(event.message) : null,
-    ),
+  parseOutput: (stdout) => piMessageText(piLastTurn(stdout)),
   // In json mode pi exits 0 after a failed request; the turn's stopReason is the only signal.
-  parseError: (stdout) =>
-    lastJsonlText(stdout, (event) => {
-      if (event.type !== "turn_end") return null;
-      const reason = at(event, "message", "stopReason");
-      if (reason === "length") return TRUNCATED_MESSAGE;
-      if (reason !== "error" && reason !== "aborted") return null;
-      const message = at(event, "message", "errorMessage");
-      return typeof message === "string" && message.trim() !== "" ? innermostMessage(message) : `Request ${reason}.`;
-    }),
+  parseError: (stdout) => {
+    const turn = piLastTurn(stdout);
+    const reason = at(turn, "stopReason");
+    if (reason === "length") return TRUNCATED_MESSAGE;
+    if (reason !== "error" && reason !== "aborted") return null;
+    const message = at(turn, "errorMessage");
+    return typeof message === "string" && message.trim() !== "" ? innermostMessage(message) : `Request ${reason}.`;
+  },
 };
 
 interface ClaudeResult {
@@ -189,6 +200,16 @@ function claudeFailure(parsed: ClaudeResult): string | null {
   return subtype === "" ? "Claude reported an error." : `Claude reported an error (${subtype}).`;
 }
 
+/**
+ * The flags for a thinking option of Paseo's Claude provider, mapped as Paseo maps them:
+ * `off` disables thinking, `ultracode` runs at `xhigh`, any other id is an effort level.
+ */
+function claudeThinkingArgs(optionId: string | null): readonly string[] {
+  if (optionId === null) return [];
+  if (optionId === "off") return ["--thinking", "disabled"];
+  return ["--effort", optionId === "ultracode" ? "xhigh" : optionId];
+}
+
 export const claudeFamily: ProcessCliFamily = {
   kind: "process",
   id: "claude",
@@ -216,6 +237,7 @@ export const claudeFamily: ProcessCliFamily = {
       "--no-session-persistence",
       "--output-format",
       "json",
+      ...claudeThinkingArgs(request.thinkingOptionId),
     ];
     return { command: "claude", args, env: {} };
   },
