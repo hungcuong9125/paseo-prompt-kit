@@ -283,7 +283,7 @@ export function ApiEndpointSection({ values, disabled, epoch, patch, test, keySt
                 }
                 error={selected.accountIdVar.trim() === "" ? "Enter the account ID variable." : null}
                 initialValue={selected.accountIdVar}
-                placeholder="CLAUDFLARE_ACCOUNT_ID"
+                placeholder="CLOUDFLARE_ACCOUNT_ID"
                 disabled={disabled}
                 onChangeText={(accountIdVar) => edit({ accountIdVar })}
               />

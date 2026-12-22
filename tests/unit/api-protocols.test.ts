@@ -219,7 +219,7 @@ describe("cloudflare protocol", () => {
     baseUrl: BASE,
     keySource: "env" as const,
     apiKeyEnv: "CLOUDFLARE_AUTH_TOKEN",
-    accountIdVar: "CLAUDFLARE_ACCOUNT_ID",
+    accountIdVar: "CLOUDFLARE_ACCOUNT_ID",
     models: [],
   };
 
@@ -228,14 +228,14 @@ describe("cloudflare protocol", () => {
     const fromEnv = vi.fn(async (_url: unknown) => new Response(JSON.stringify({ result: [] })));
     await testApiEndpoint(
       { endpoint: ENDPOINT, secretsDir: null, timeoutMs: 1_000 },
-      { fetch: fromEnv as unknown as typeof globalThis.fetch, env: { CLOUDFLARE_AUTH_TOKEN: "t", CLAUDFLARE_ACCOUNT_ID: "acc-env" } },
+      { fetch: fromEnv as unknown as typeof globalThis.fetch, env: { CLOUDFLARE_AUTH_TOKEN: "t", CLOUDFLARE_ACCOUNT_ID: "acc-env" } },
     );
     expect(String(fromEnv.mock.calls[0]?.[0])).toContain("/accounts/acc-env/ai/");
 
     const dir = await mkdtemp(path.join(tmpdir(), "prompt-kit-cf-"));
     await writeFile(
       path.join(dir, "secrets.json"),
-      JSON.stringify({ apiKeys: { CLOUDFLARE_AUTH_TOKEN: "t", CLAUDFLARE_ACCOUNT_ID: "acc-file" } }),
+      JSON.stringify({ apiKeys: { CLOUDFLARE_AUTH_TOKEN: "t", CLOUDFLARE_ACCOUNT_ID: "acc-file" } }),
     );
     const fromFile = vi.fn(async (_url: unknown) => new Response(JSON.stringify({ result: [] })));
     await testApiEndpoint(
@@ -253,7 +253,7 @@ describe("cloudflare protocol", () => {
       { endpoint: ENDPOINT, model: "@cf/m", systemPrompt: "s", taskPrompt: "t", draft: "d", timeoutMs: 1_000, secretsDir: null },
       {
         fetch: fetch as unknown as typeof globalThis.fetch,
-        env: { CLOUDFLARE_AUTH_TOKEN: "tok-secret", CLAUDFLARE_ACCOUNT_ID: "acc-secret" },
+        env: { CLOUDFLARE_AUTH_TOKEN: "tok-secret", CLOUDFLARE_ACCOUNT_ID: "acc-secret" },
         trace: (message, fields) => lines.push(`${message} ${JSON.stringify(typeof fields === "function" ? fields() : fields)}`),
       },
     );
@@ -272,7 +272,7 @@ describe("cloudflare protocol", () => {
     );
     expect(result).toMatchObject({ ok: false, code: "missing_api_key" });
     if (result.ok) throw new Error("expected failure");
-    expect(result.message).toContain("CLAUDFLARE_ACCOUNT_ID");
+    expect(result.message).toContain("CLOUDFLARE_ACCOUNT_ID");
     expect(result.message).toContain("account ID");
     expect(fetch).not.toHaveBeenCalled();
   });

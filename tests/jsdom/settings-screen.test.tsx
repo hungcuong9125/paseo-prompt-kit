@@ -502,7 +502,7 @@ describe("API endpoint section", () => {
     const view = await render();
     await choose(view, "Endpoint", "cloudflare");
     const account = view.querySelector<HTMLInputElement>('input[data-label="Account ID"]');
-    expect(account?.value).toBe("CLAUDFLARE_ACCOUNT_ID");
+    expect(account?.value).toBe("CLOUDFLARE_ACCOUNT_ID");
     const rows = Array.from(view.querySelectorAll("[data-row]"), (row) => row.getAttribute("data-row"));
     expect(rows.indexOf("Account ID")).toBeLessThan(rows.indexOf("Key variable"));
   });
