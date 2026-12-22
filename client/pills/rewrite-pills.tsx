@@ -105,7 +105,12 @@ export function createRewritePills(rewrites: Rewrites, source: ChoicesSource) {
     if (job?.phase === "running") {
       return (
         <>
-          <ComposerPill key="state" icon={icons.Busy} label={runningLabel(job)} disabled onPress={() => {}} />
+          <ComposerPill
+            key="state"
+            icon={icons.Busy}
+            label={runningLabel(job)}
+            onPress={() => toast.show("You can leave, or keep typing. Text you change is left alone.")}
+          />
           <ComposerPill
             key="stop"
             icon="Square"

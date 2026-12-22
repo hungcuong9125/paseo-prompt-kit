@@ -319,6 +319,7 @@ Every one of these leaves the Composer text untouched.
 ## Limitations
 
 - A new agent tab before its first message, and the New workspace screen, have no `Rewrite` pill: Paseo shows pills only above a running agent's Composer.
+- Undo, Redo and a rewrite in progress live as long as the Paseo app keeps running. If the app is closed, reloaded or ended by the phone, the Composer keeps the text it has, without Undo.
 - A finished rewrite is held in the daemon's memory. If Paseo or the plugin restarts before it was picked up, PromptKit says so and you try again.
 - Paseo tells a plugin about a keystroke once it is drawn. A letter typed in the very instant the rewrite lands (one frame, under 20 ms) can be replaced with it.
 - Only `General` ships. Any other action is a custom action you write in Settings, or a pack you bundle as a JSON file — see `docs/EXTENDING.md`.

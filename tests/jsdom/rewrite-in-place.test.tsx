@@ -109,12 +109,14 @@ describe("waiting for a rewrite", () => {
     expect(app.pills()).toEqual(["Rewriting 0 s", "Stop"]);
     await app.settle(4_000);
     expect(app.pills()).toEqual(["Rewriting 4 s", "Stop"]);
+    await app.press("Rewriting 4 s");
+    expect(app.toasts()).toEqual(["You can leave, or keep typing. Text you change is left alone."]);
 
     await app.press("Stop");
     expect(app.modelCalls[0]!.aborted).toBe(true);
     expect(app.text()).toBe(DRAFT);
     expect(app.pills()).toEqual(["Rewrite"]);
-    expect(app.toasts()).toEqual(["Stopped. Your text is unchanged."]);
+    expect(app.toasts().at(-1)).toBe("Stopped. Your text is unchanged.");
   });
 
   it("gives the earlier rewrite back when a second one is stopped", async () => {
