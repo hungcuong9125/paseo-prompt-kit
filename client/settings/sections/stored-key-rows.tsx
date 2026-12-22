@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { SettingsAction, SettingsInput } from "@getpaseo/plugin/client/ui";
 
 export type KeyStatus = { status: "ok"; stored: boolean } | { status: "error"; message: string };
@@ -10,6 +10,8 @@ export interface StoredKeyRowsProps {
   /** The secrets.json entry name. */
   name: string;
   secretsDir: string | null;
+  /** Bumps when any write settles, so the stored state is looked up again. */
+  writes: number;
   disabled: boolean;
   status(input: { secretsDir: string | null; name: string }): Promise<KeyStatus>;
   write(input: { secretsDir: string | null; name: string; value: string | null }): Promise<KeyWriteResult>;
@@ -17,8 +19,11 @@ export interface StoredKeyRowsProps {
 
 type Stored = { kind: "unknown" } | { kind: "known"; stored: boolean } | { kind: "error"; message: string };
 
-/** Write-only entry of one secrets.json key: the value is sent once and never shown again. */
-export function StoredKeyRows({ subject, name, secretsDir, disabled, status, write }: StoredKeyRowsProps) {
+/**
+ * Write-only entry of one secrets.json key: the value is sent once and never shown again.
+ * Mount it under a `key` naming its destination, so a typed value cannot outlive that destination.
+ */
+export function StoredKeyRows({ subject, name, secretsDir, writes, disabled, status, write }: StoredKeyRowsProps) {
   const [stored, setStored] = useState<Stored>({ kind: "unknown" });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -27,19 +32,25 @@ export function StoredKeyRows({ subject, name, secretsDir, disabled, status, wri
   const value = useRef("");
   const trimmedName = name.trim();
 
-  const refresh = useCallback(async () => {
-    if (trimmedName === "") return setStored({ kind: "unknown" });
-    try {
-      const result = await status({ secretsDir, name: trimmedName });
-      setStored(result.status === "ok" ? { kind: "known", stored: result.stored } : { kind: "error", message: result.message });
-    } catch (error) {
-      setStored({ kind: "error", message: error instanceof Error ? error.message : String(error) });
-    }
-  }, [secretsDir, status, trimmedName]);
-
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    if (trimmedName === "") return;
+    let latest = true;
+    const show = (next: Stored) => {
+      if (latest) setStored(next);
+    };
+    const lookUp = async () => {
+      try {
+        const result = await status({ secretsDir, name: trimmedName });
+        show(result.status === "ok" ? { kind: "known", stored: result.stored } : { kind: "error", message: result.message });
+      } catch (error) {
+        show({ kind: "error", message: error instanceof Error ? error.message : String(error) });
+      }
+    };
+    void lookUp();
+    return () => {
+      latest = false;
+    };
+  }, [secretsDir, status, trimmedName, writes]);
 
   const run = async (next: string | null) => {
     setBusy(true);
@@ -51,7 +62,6 @@ export function StoredKeyRows({ subject, name, secretsDir, disabled, status, wri
       setTyped(false);
       setInputKey((key) => key + 1);
       setMessage(next === null ? `Removed ${trimmedName} from secrets.json.` : `Saved ${trimmedName} to secrets.json.`);
-      await refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
     } finally {
