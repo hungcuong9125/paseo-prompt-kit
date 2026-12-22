@@ -36,6 +36,13 @@ export interface RewriteDependencies {
   trace?: Trace;
 }
 
+/** `url:1,filename:2`, in first-seen order. */
+function countKinds(kinds: readonly string[]): string {
+  const counts = new Map<string, number>();
+  for (const kind of kinds) counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  return [...counts].map(([kind, count]) => `${kind}:${count}`).join(",");
+}
+
 /** resolve target → run transport → validate. Every failure is a typed error. */
 export async function runRewrite(
   paseo: PaseoApi,
@@ -108,7 +115,12 @@ export async function runRewrite(
     output: generated.text,
   });
   if (!validated.ok) {
-    trace("output refused", { code: validated.error.code, message: validated.error.message, outputChars: generated.text.length });
+    trace("output refused", () => ({
+      code: validated.error.code,
+      reason: validated.reason,
+      ...(validated.lostKinds.length === 0 ? {} : { lost: countKinds(validated.lostKinds) }),
+      outputChars: generated.text.length,
+    }));
     return { status: "error", error: validated.error };
   }
 
