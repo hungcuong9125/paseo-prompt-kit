@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- Settings: an API key or account ID you typed but did not save is now cleared when you switch
+  endpoint or change its Protocol, Base URL, key or account ID variable, or Secrets directory, so
+  it can no longer be stored under another endpoint. The stored-key status now always describes
+  the endpoint on screen.
+- The Thinking level chosen for a Claude model now takes effect in Provider CLI rewrites,
+  including Off. Ultracode runs at Extra High effort, since a rewrite uses no tools.
+- A pi rewrite that failed once, retried by itself and then succeeded is reported as a success.
+- A Codex rewrite that times out no longer fails other Codex rewrites running at the same time.
+  This removes the limitation noted in 0.7.0.
+- **Debug log** no longer contains any text from your draft or the model's answer, so it can be
+  shared in a bug report. A refused answer is logged as a `reason=` with the kind and count of the
+  protected literals it lost instead of clipped pieces of them, rate-limit headers keep only
+  limits and times, and provider request ids are no longer logged. The setting's hint and the
+  README now describe what is written.
+
+### Changed
+
+- The Cloudflare preset's **Account ID** variable is now prefilled `CLOUDFLARE_ACCOUNT_ID`; the
+  earlier prefill was misspelled. A Cloudflare endpoint you already saved keeps the name stored
+  with it: rename your variable and edit the Account ID row to match.
+
 ## 0.7.0 - 2026-10-09
 
 ### Added
