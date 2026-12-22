@@ -1,0 +1,21 @@
+/* Paseo's built-in light and dark colour tokens, copied from its theme.ts. */
+:root {
+  --surface0: #ffffff; --surface1: #fafafa; --surface2: #f4f4f5; --surface3: #e4e4e7;
+  --fg: #1a1a1e; --muted: #71717a; --faint: #a1a1aa;
+  --accent: #20744a; --accent-bright: #20744a; --accent-fg: #ffffff;
+  --danger: #b04138; --warning: #935f17;
+  --border: rgba(26, 26, 30, 0.08); --border-accent: rgba(26, 26, 30, 0.14); --border-focus: rgba(26, 26, 30, 0.28);
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  --keyboard: #d3d6dc; --key: #ffffff; --key-fg: #111113;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+[data-theme="dark"] {
+  --surface0: #181b1a; --surface1: #1e2120; --surface2: #272a29; --surface3: #434645;
+  --fg: #fafafa; --muted: #a1a5a4; --faint: #717574;
+  --accent: #20744a; --accent-bright: #7ccba0; --accent-fg: #ffffff;
+  --danger: #f0857a; --warning: #db932e;
+  --border: rgba(250, 250, 250, 0.08); --border-accent: rgba(250, 250, 250, 0.14); --border-focus: rgba(250, 250, 250, 0.3);
+  --shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  --keyboard: #2a2c2b; --key: #565958; --key-fg: #fafafa;
+}
