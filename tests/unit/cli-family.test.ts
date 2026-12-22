@@ -101,6 +101,28 @@ describe("CLI families", () => {
       expect(piFamily.parseError(turn({ role: "assistant", content: [{ type: "text", text: "done" }], stopReason: "stop" }))).toBeNull();
     });
 
+    // pi 1.11 retries a failed request in the same run: the failed turn stays in the stream.
+    it("judges a retried run by its last turn", () => {
+      const line = (event: Record<string, unknown>) => `${JSON.stringify(event)}\n`;
+      const failed =
+        line({ type: "turn_end", message: { role: "assistant", content: [{ type: "text", text: "half" }], stopReason: "error", errorMessage: "529 overloaded" } }) +
+        line({ type: "agent_end", messages: [], willRetry: true }) +
+        line({ type: "auto_retry_start", attempt: 1, maxAttempts: 3, delayMs: 2000, errorMessage: "529 overloaded" });
+      const succeeded =
+        line({ type: "auto_retry_end", success: true, attempt: 1 }) +
+        line({ type: "turn_end", message: { role: "assistant", content: [{ type: "text", text: "rewritten" }], stopReason: "stop" } });
+      expect(piFamily.parseError(failed + succeeded)).toBeNull();
+      expect(piFamily.parseOutput(failed + succeeded)).toBe("rewritten");
+
+      // Retries used up, or a cut-off retry: still a failure, whatever came before.
+      expect(piFamily.parseError(succeeded + failed)).toBe("529 overloaded");
+      expect(
+        piFamily.parseError(failed + line({ type: "turn_end", message: { content: [{ type: "text", text: "cut" }], stopReason: "length" } })),
+      ).toBe(TRUNCATED_MESSAGE);
+      // A last turn without text never borrows the failed attempt's partial text.
+      expect(piFamily.parseOutput(failed + line({ type: "turn_end", message: { content: [], stopReason: "stop" } }))).toBeNull();
+    });
+
     it("returns null when no assistant text is present", () => {
       expect(piFamily.parseOutput('{"type":"turn_start"}\n')).toBeNull();
       expect(piFamily.parseOutput("not json at all")).toBeNull();
@@ -133,6 +155,27 @@ describe("CLI families", () => {
         expect.arrayContaining(["--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence"]),
       );
       expect(JSON.parse(args[args.indexOf("--settings") + 1]!)).toEqual({ disableAllHooks: true });
+    });
+
+    // The ids Paseo's Claude provider offers. `off` and `ultracode` are not effort levels of their own.
+    it.each([
+      ["low", ["--effort", "low"]],
+      ["medium", ["--effort", "medium"]],
+      ["high", ["--effort", "high"]],
+      ["xhigh", ["--effort", "xhigh"]],
+      ["max", ["--effort", "max"]],
+      ["ultracode", ["--effort", "xhigh"]],
+      ["off", ["--thinking", "disabled"]],
+    ])("passes the chosen thinking level %s to the CLI", (thinkingOptionId, expected) => {
+      const { args } = argv(claudeFamily, { thinkingOptionId });
+      expect(args.filter((arg) => arg === "--effort" || arg === "--thinking")).toEqual([expected[0]]);
+      expect(args[args.indexOf(expected[0]!) + 1]).toBe(expected[1]);
+    });
+
+    it("leaves the CLI's default thinking alone when no level is chosen", () => {
+      const { args } = argv(claudeFamily);
+      expect(args).not.toContain("--effort");
+      expect(args).not.toContain("--thinking");
     });
 
     it("reads the result field of the JSON envelope", () => {
