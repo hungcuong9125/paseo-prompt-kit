@@ -101,7 +101,7 @@ const SHOTS: Readonly<Record<string, Shot>> = {
     from: '[data-testid="prompt-kit-status"]',
     to: '[data-section="Actions"]',
   },
-  "0.8.0/rewrite-keeps-roles": {
+  "0.8.0/english-before-after": {
     values: TWO_PROMPTS,
     view: (
       <div style={{ display: "flex", gap: 24, padding: 20 }}>

@@ -19,7 +19,7 @@ Review was just switched on and waits for **Save**.
 
 **A rewrite keeps the people.** Left, the draft; right, the text after pressing General.
 
-![A handover before and after General: the agent still fixes the export, and Sam still sends the test results to the agent](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/0.8.0/rewrite-keeps-roles.png)
+![A handover before and after General: the agent still fixes the export, and Sam still sends the test results to the agent](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/0.8.0/english-before-after.png)
 
 **Your own General is kept until you reset it.** An edited General says "Default · Modified".
 
