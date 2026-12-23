@@ -38,7 +38,20 @@ const FENCE = /```/g;
 const META_PREFACE =
   /^(?:sure[,!.:]|certainly[,!.:]|of course[,!.:]|here(?:'s| is) (?:the |your )?(?:rewritten|improved|enhanced|optimized|revised) (?:prompt|version)|below is (?:the |your )?(?:rewritten|improved|enhanced|optimized|revised) (?:prompt|version)|the (?:rewritten|improved|enhanced|optimized|revised) (?:prompt|version) is[:.]?$|rewritten prompt:|improved prompt:)/i;
 
-const LOCALIZED_PREFACE = /^(?:dưới đây là (?:prompt|lời nhắc|phiên bản|nội dung).*(?:cải thiện|viết lại|chỉnh sửa)|đây là (?:prompt|lời nhắc).*(?:cải thiện|viết lại)|(?:以下是|这是).*(?:改写|优化|重写).*(?:提示|版本)|(?:以下|こちら).*(?:書き直|改善|修正).*(?:プロンプト|文章)|(?:다음은|아래는).*(?:개선|수정).*(?:프롬프트|문장)|(?:aquí tienes|a continuación).*(?:prompt|versión).*(?:mejorad|reescrit)|voici (?:le|la|une).*(?:prompt|version).*(?:amélior|réécrit)|hier ist (?:der|die|das).*(?:überarbeitete|verbesserte).*(?:prompt|version))/i;
+/** `opener`, then `middle`, then `end`; the first `middle` is final, so a long line is read once. */
+const inOrder = (opener: string, middle: string, end: string): RegExp =>
+  new RegExp(`^(?:${opener})(?=(.*?(?:${middle})))\\1.*(?:${end})`, "i");
+
+const LOCALIZED_PREFACES: readonly RegExp[] = [
+  /^dưới đây là (?:prompt|lời nhắc|phiên bản|nội dung).*(?:cải thiện|viết lại|chỉnh sửa)/i,
+  /^đây là (?:prompt|lời nhắc).*(?:cải thiện|viết lại)/i,
+  inOrder("以下是|这是", "改写|优化|重写", "提示|版本"),
+  inOrder("以下|こちら", "書き直|改善|修正", "プロンプト|文章"),
+  inOrder("다음은|아래는", "개선|수정", "프롬프트|문장"),
+  inOrder("aquí tienes|a continuación", "prompt|versión", "mejorad|reescrit"),
+  inOrder("voici (?:le|la|une)", "prompt|version", "amélior|réécrit"),
+  inOrder("hier ist (?:der|die|das)", "überarbeitete|verbesserte", "prompt|version"),
+];
 
 const REFUSAL =
   /^(?:i (?:cannot|can't|won't|will not|am unable|am not able)|i'm sorry|sorry[,.]|as an ai|unfortunately)/i;
@@ -125,7 +138,7 @@ export function validateRewriteOutput(input: {
   const first = lines[0];
   if (
     first !== undefined &&
-    (META_PREFACE.test(first) || LOCALIZED_PREFACE.test(first)) &&
+    (META_PREFACE.test(first) || LOCALIZED_PREFACES.some((preface) => preface.test(first))) &&
     !input.originalPrompt.includes(first)
   ) {
     return fail("generation_failed", "preface", "The rewrite output starts with a preface, not the prompt.");

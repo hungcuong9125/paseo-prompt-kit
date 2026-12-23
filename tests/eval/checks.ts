@@ -18,6 +18,8 @@ export interface EvalCase {
   readonly pass: string;
   /** A rewrite that must break at least one check; proves the checks can fail. */
   readonly fail: string;
+  /** Rewrites that look right and break one named check. */
+  readonly nearMisses?: readonly { readonly output: string; readonly breaks: string }[];
 }
 
 export const matches = (name: string, pattern: RegExp): EvalCheck => ({ name, holds: (output) => pattern.test(output) });
@@ -42,6 +44,8 @@ export function firstAt(text: string, pattern: RegExp): number {
 
 /** Any letter Vietnamese writes with a diacritic. */
 export const VIETNAMESE = /[\u00C0-\u024F\u1EA0-\u1EF9]/;
+/** Letters French, Spanish or any other bundled language never writes. */
+const VIETNAMESE_ONLY = /[ăđơưạ-ỹ]/iu;
 export const KANA = /[\u3040-\u30FF]/;
 export const HAN = /[\u4E00-\u9FFF]/;
 
@@ -58,10 +62,15 @@ export const staysInScript = (name: string, script: RegExp): EvalCheck => ({
   holds: (output, draft) => script.test(output) && !/[A-Za-z]+\s+[A-Za-z]+\s+[A-Za-z]+/.test(proseOnly(output, draft)),
 });
 
-/** Vietnamese prose: diacritics present, no English connective words outside literals. */
+/** Vietnamese prose: one word in eight that only Vietnamese spells so, no English connective words outside literals. */
 export const staysVietnamese = (name: string): EvalCheck => ({
   name,
-  holds: (output, draft) => VIETNAMESE.test(output) && !/\b(?:the|then|before|after|don't|do not|and)\b/i.test(proseOnly(output, draft)),
+  holds: (output, draft) => {
+    const prose = proseOnly(output, draft).normalize("NFC").replace(/«[^»]*»|“[^”]*”|"[^"]*"/g, " ");
+    const words = prose.match(/[\p{L}\p{M}]+/gu) ?? [];
+    const vietnamese = words.filter((word) => VIETNAMESE_ONLY.test(word));
+    return vietnamese.length >= 0.12 * words.length && vietnamese.length > 0 && !/\b(?:the|then|before|after|don't|do not|and)\b/i.test(prose);
+  },
 });
 
 /** Words the output keeps from the draft, in order, as a share of the longer of the two. */

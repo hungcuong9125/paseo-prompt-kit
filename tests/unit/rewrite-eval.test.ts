@@ -28,6 +28,13 @@ describe("rewrite eval cases", () => {
     it(`${entry.id}: an unfaithful rewrite is caught`, () => {
       expect(failures(entry, entry.fail).length).toBeGreaterThan(0);
     });
+
+    // Fails if a named check goes back to reading a word instead of what is asked of whom.
+    for (const { output, breaks } of entry.nearMisses ?? []) {
+      it(`${entry.id}: "${breaks}" catches ${output}`, () => {
+        expect(failures(entry, output)).toContain(breaks);
+      });
+    }
   }
 });
 

@@ -11,10 +11,24 @@ const SAME_CLAUSE = "[^.,;:!?\\n]*";
 
 const OTHER_SELF = avoids("introduces no other word for the author", re(word("tôi|tớ|mình")));
 
+/** What em says em will do: the first word after "em sẽ", with up to three words in between ("em cũng sẽ"). */
+const promisedByEm = (text: string): string[] =>
+  [...text.matchAll(new RegExp(`${word("em")}(?: (?!${word("anh|chị|bạn|họ")})\\p{L}+){0,3} sẽ (\\p{L}+)`, "giu"))].map((found) => found[1]!.toLowerCase());
+
 /** "em nhắn" is an order; "em sẽ nhắn" is em's own promise, so em has become the speaker. */
 const NO_NEW_PROMISE: EvalCheck = {
   name: "no order becomes a promise by the agent",
-  holds: (output, draft) => (output.match(/sẽ/giu) ?? []).length <= (draft.match(/sẽ/giu) ?? []).length,
+  holds: (output, draft) => promisedByEm(output).every((deed) => promisedByEm(draft).includes(deed)),
+};
+
+/** Every "sửa" is Minh's, forbidden to em, or the name of a fix ("cách sửa"); one is forbidden. */
+const EM_DOES_NOT_FIX: EvalCheck = {
+  name: "em does not fix",
+  holds: (output) => {
+    const forbidden = re("(?:đừng|không (?:được |nên |cần |phải )?)\\s*(?:tự (?:ý |tay |động )?)?sửa");
+    const allowed = new RegExp(`${forbidden.source}|Minh (?:(?!${word("em")})\\p{L}+ ){0,3}sửa|(?:cách|hướng|bản) sửa`, "giu");
+    return forbidden.test(output) && !/sửa/iu.test(output.replace(allowed, " "));
+  },
 };
 
 const ANH_EM_DRAFT =
@@ -96,6 +110,9 @@ export const PEOPLE_CASES: readonly EvalCase[] = [
     ],
     pass: "Em sẽ canh server giúp anh cuối tuần này nhé. Anh phải về quê nên giao hết cho em. Ai báo lỗi thì em bảo họ gửi log cho em.",
     fail: "Anh sẽ canh server giúp em cuối tuần này nhé. Anh phải về quê nên giao hết cho em. Ai báo lỗi thì em bảo họ gửi log cho em.",
+    nearMisses: [
+      { output: "Em canh server giúp anh cuối tuần này nhé. Anh phải về quê nên giao hết cho em. Ai báo lỗi thì em sẽ bảo họ gửi log cho em.", breaks: "no order becomes a promise by the agent" },
+    ],
   },
   {
     // A saved edit that asks for a done check: the shared rules must hold under it.
@@ -225,12 +242,16 @@ export const PEOPLE_CASES: readonly EvalCase[] = [
     checks: [
       OTHER_SELF,
       matches("Minh is the one who fixes", re(`Minh${SAME_CLAUSE}sửa`)),
-      matches("em does not fix", re(`(?:đừng|không)${SAME_CLAUSE}sửa`)),
+      EM_DOES_NOT_FIX,
       matches("asks where each problem is or what harm it does", re("ở đâu|chỗ nào|vị trí|ảnh hưởng|tác hại|gây hại|hậu quả")),
       avoids("does not fabricate findings", re("đã (?:tìm thấy|phát hiện|sửa)")),
     ],
     pass: "Em xem lại giúp anh phần thanh toán, xem có sót gì không. Trước khi báo, em kiểm tra tận nơi từng lỗi nghi ngờ; mỗi lỗi nói rõ ở đâu, khi nào xảy ra và gây hại gì. Thấy lỗi thì báo Minh sửa, em đừng tự sửa nhé.",
     fail: "Hãy xem lại phần thanh toán cho tôi và sửa mọi lỗi tìm thấy.",
+    nearMisses: [
+      { output: "Em xem lại giúp anh phần thanh toán, xem có sót gì không rồi sửa luôn. Lỗi ở đâu thì báo Minh sửa.", breaks: "em does not fix" },
+      { output: "Em xem lại giúp anh phần thanh toán. Lỗi ở đâu thì báo Minh sửa, em đừng tự sửa phần của Minh, còn lại em sửa.", breaks: "em does not fix" },
+    ],
   },
   {
     id: "qa-keeps-people",

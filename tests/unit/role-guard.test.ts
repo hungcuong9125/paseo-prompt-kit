@@ -50,6 +50,39 @@ describe("a rewrite that turns the draft's people round", () => {
   });
 });
 
+describe("line breaks", () => {
+  const MEETING = "Chị đi họp tới 3h. Em chạy tiếp phần test giúp chị nhé. Bạn nào xong thì báo cho em. Chị quay lại lúc 3h xem.";
+  const WATCH = "Em sẽ trực giúp anh tới 5h chiều nhé. Giờ anh phải ra ngoài nên giao lại cho em. Ai còn chạy thì bảo họ báo lại cho em. Anh Tú gọi thì nhắn anh.";
+  /** The same words with each sentence end, then each single space, written as a line break. */
+  const layouts = (text: string): string[] => [
+    text.replaceAll(". ", "\n"),
+    text.replaceAll(". ", ".\n"),
+    text.replaceAll(". ", "\n\n"),
+    text.replaceAll(". ", " \r\n  "),
+    ...[...text.matchAll(/ /g)].map(({ index }) => `${text.slice(0, index)}\n${text.slice(index + 1)}`),
+  ];
+
+  it("in the draft do not turn the end of a line into a name", () => {
+    const draft = "Chị đi họp tới 3h, em chạy tiếp phần test giúp chị nhé. Bạn nào xong thì báo cho em\nChị quay lại lúc 3h xem.";
+    expect(findTurnedRole(draft, MEETING)).toBeNull();
+    expect(validateRewriteOutput({ originalPrompt: draft, output: MEETING }).ok).toBe(true);
+  });
+
+  // Fails if where a draft or a model breaks its lines changes the answer.
+  it.each([
+    [null, MEETING, MEETING],
+    [null, WATCH, WATCH],
+    ["favour", WATCH, WATCH.replace("Em sẽ trực giúp anh", "Anh sẽ trực giúp em")],
+    ["favour", MEETING, MEETING.replace("Em chạy tiếp phần test giúp chị", "Chị chạy tiếp phần test giúp em")],
+    ["report", MEETING, MEETING.replace("báo cho em", "báo cho chị")],
+    ["author_word", WATCH, WATCH.replace("Giờ anh phải", "Giờ tôi phải")],
+  ])("never change the answer %s", (answer, draft, output) => {
+    expect(findTurnedRole(draft, output)).toBe(answer);
+    for (const layout of layouts(draft)) expect(findTurnedRole(layout, output), `draft: ${layout}`).toBe(answer);
+    for (const layout of layouts(output)) expect(findTurnedRole(draft, layout), `output: ${layout}`).toBe(answer);
+  });
+});
+
 describe("a draft written by em to anh", () => {
   // Fails if the check assumes that anh is always the one speaking.
   it.each([

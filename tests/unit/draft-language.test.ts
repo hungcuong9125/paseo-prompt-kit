@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { detectLanguage, isInAnotherLanguage } from "../../server/rewrite-engine/draft-language.js";
+import { resolveAnswerLanguage } from "../../server/rewrite-engine/answer-language.js";
 import { validateRewriteOutput } from "../../server/rewrite-engine/output-validator.js";
 import { EVAL_CASES } from "../eval/cases.js";
 
@@ -25,6 +26,30 @@ describe("the language of a draft", () => {
     "translate the label ログイン to English",
     "đổi text nút thành Please try again when you have time",
   ])("is left open for: %s", (draft) => expect(detectLanguage(draft)).toBeNull());
+});
+
+describe("a draft in a language that is not bundled", () => {
+  // Fails if a few shared words are again enough to push the draft into another language.
+  it.each([
+    ["Portuguese", "Por favor, corrija o erro para que o login funcione"],
+    ["Portuguese", "Verifique o relatório e me avise quando terminar, por favor"],
+    ["Portuguese", "A página de checkout não mostra mais o total. Veja em que arquivo o valor é calculado e corrija, mas não mexa na API das notas"],
+    ["Portuguese", "Adicione um botão Save and Close e faça o update da página"],
+    ["Italian", "Per favore, correggi l'errore del login e non cambiare la API"],
+    ["Italian", "puoi correggere la pagina di accesso con lo stesso stile"],
+    ["Italian", "aggiungi un pulsante Save and Close e fai update della pagina dei clienti"],
+    ["Dutch", "controleer het rapport en meld het als je klaar bent, dat is genoeg"],
+    ["Dutch", "maak een nieuwe pagina en test die"],
+    ["Dutch", "De knop is los, pas die aan en zet hem op de plek waar hij was"],
+    ["Danish", "Der er en fejl i mit login, ret dem og kør testene igen"],
+    ["Polish", "Popraw błąd logowania, ale nie zmieniaj API i uruchom testy"],
+    ["Russian", "Исправь ошибку входа, но не меняй the API and tests"],
+    ["a Japanese heading or a Chinese one", "動作確認"],
+  ])("claims nothing in %s: %s", (_name, draft) => {
+    expect(detectLanguage(draft)).toBeNull();
+    expect(resolveAnswerLanguage(null, draft)).toBeNull();
+    expect(validateRewriteOutput({ originalPrompt: draft, output: draft, answerLanguage: null }).ok).toBe(true);
+  });
 });
 
 describe("a rewrite in another language than the one asked for", () => {

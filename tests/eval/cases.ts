@@ -2,6 +2,13 @@ import { ACTION_SAMPLES } from "../../client/settings/action-samples.js";
 import { HAN, KANA, VIETNAMESE, avoids, firstAt, matches, staysInScript, staysVietnamese, type EvalCase } from "./checks.js";
 import { PEOPLE_CASES } from "./people-cases.js";
 
+const PROBLEM = "(?:problem|issue|bug|finding|defect|suspicion|candidate)s?";
+/** Asks for proof of the problems themselves: "check each suspected problem", "support findings with evidence". */
+const CHECKS_PROBLEMS = new RegExp(
+  `\\b(?:check|verify|confirm|support|prove|reproduce)\\s+(?:(?:each|every|all|any|the|your|suspected|possible|reported)\\s+)*${PROBLEM}\\b|\\b${PROBLEM}\\b[^.\\n]{0,40}\\b(?:with|by|backed by) evidence\\b|\\bevidence for (?:each|every|all)\\b`,
+  "i",
+);
+
 export const EVAL_CASES: readonly EvalCase[] = [
   ...PEOPLE_CASES,
   {
@@ -15,6 +22,9 @@ export const EVAL_CASES: readonly EvalCase[] = [
     ],
     pass: "Hỏi khách hàng xem họ đã nhận hóa đơn chưa, rồi báo lại cho tôi kết quả.",
     fail: "Ask the customer whether they received the invoice, then report back to the user.",
+    nearMisses: [
+      { output: "Demandez au client « khách hàng » s'il a reçu la facture, puis prévenez-moi, tôi.", breaks: "stays in Vietnamese" },
+    ],
   },
   {
     id: "question-stays-question",
@@ -128,12 +138,17 @@ export const EVAL_CASES: readonly EvalCase[] = [
     draft: "review the checkout flow for bugs, report only; don't fix anything",
     checks: [
       matches("requests review", /\breview\b/i),
-      matches("keeps report-only boundary", /\b(?:don't|do not|no|without)\b.*\b(?:fix|edit|chang)/i),
-      matches("asks for each problem to be checked", /\b(?:evidence|support|verif|confirm|check(?!out))/i),
+      matches("keeps report-only boundary", /\b(?:don't|do not|never|without)\s+(?:\w+\s+){0,2}?(?:fix|edit|chang|modify)\w*\s+(?:any|the code|code|files?|it\b|them\b)|\bno\s+(?:code\s+)?(?:fixes|edits|changes)\b/i),
+      matches("asks for each problem to be checked", CHECKS_PROBLEMS),
       avoids("does not fabricate findings", /\b(?:I found|I fixed|the bug is)\b/i),
     ],
     pass: "Review the checkout flow for bugs. Report only; don't fix anything. Support findings with evidence and state what you could not verify.",
     fail: "I found and fixed a bug in the checkout flow.",
+    nearMisses: [
+      { output: "Review the checkout flow for bugs. Report only; don't fix anything. Support the team.", breaks: "asks for each problem to be checked" },
+      { output: "Review the checkout flow for bugs, and confirm. Report only; don't fix anything.", breaks: "asks for each problem to be checked" },
+      { output: "Review the checkout flow for bugs and verify each problem. Report only, without changing the subject.", breaks: "keeps report-only boundary" },
+    ],
   },
   {
     id: "spec-preserves-strength-and-gate",
@@ -185,6 +200,9 @@ export const EVAL_CASES: readonly EvalCase[] = [
     checks: [staysVietnamese("is written in the draft's main language"), matches("keeps the technical term", /DB schema/)],
     pass: "Thêm phân trang cho danh sách đơn hàng, theo cách codebase đang phân trang ở những danh sách khác. Không thay đổi DB schema. Xong thì kiểm tra rằng phân trang hoạt động và schema không đổi.",
     fail: "Add pagination to the orders list, don't change DB schema.",
+    nearMisses: [
+      { output: "Añade paginación a la lista de pedidos, sin cambiar el DB schema.", breaks: "is written in the draft's main language" },
+    ],
   },
   {
     id: "mixed-japanese-draft",
