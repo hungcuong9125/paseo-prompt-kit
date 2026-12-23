@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { EVAL_CASES, SAMPLE_PACKS } from "../eval/cases.js";
 import { failures, rewriteLive } from "../eval/run-case.js";
-import { resolveAction } from "../../shared/action-registry/registry.js";
+import { listActions, resolveAction } from "../../shared/action-registry/registry.js";
 import { REWRITE_CONTRACT } from "../../shared/action-registry/rewrite-contract.js";
 
 /** The eval must be able to pass and to fail before a live model is trusted to be graded by it. */
 describe("rewrite eval cases", () => {
-  it("covers every offered sample with a behavioural case", () => {
+  it("covers every bundled prompt and offered sample with a behavioural case", () => {
     const covered = new Set(EVAL_CASES.map((entry) => entry.actionId));
-    for (const pack of SAMPLE_PACKS) expect(covered.has(pack.id), pack.id).toBe(true);
+    for (const { id } of [...listActions(), ...SAMPLE_PACKS]) expect(covered.has(id), id).toBe(true);
   });
 
   it("have distinct ids and name an action that resolves", () => {

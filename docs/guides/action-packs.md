@@ -68,8 +68,8 @@ The array's order is the menu's order and Settings' order.
 
 - Puts its rewrite contract (`shared/action-registry/rewrite-contract.ts`) ahead of your
   `system`. The contract fixes the voice: the output is sent as the author's own words, so it
-  keeps the author's first person, speaks to the agent directly, never narrates "the user", and
-  keeps every other participant's identity and role. It also carries the injection boundary,
+  keeps the author's own word for themself and for the agent, who does what for whom, who gets
+  each report and who promised what, and never narrates "the user". It also carries the injection boundary,
   the no-tools rule, literal preservation, the no-invented-facts rule, the language rule, and
   the "return only the message" rule. Don't restate any of it; in `system`, never call the
   author "the user" either, or the model starts writing about them.
@@ -77,15 +77,16 @@ The array's order is the menu's order and Settings' order.
   already makes the rewrite follow the draft's language, and few-shot text in one language
   pulls a small model towards that language. If you add examples, say they are in English only
   to show the shape, as `general.json` does. `General` keeps one deliberate exception, a last
-  example whose draft mixes Vietnamese and English: a rule alone did not stop a 27B model from
-  translating a mixed draft into English, one such example did, and it carried over to
-  Japanese drafts (`tests/eval`, the mixed-draft cases).
+  example whose draft uses kinship terms of address and mixes Vietnamese and English. After any
+  change to the contract's **Language** block or to that example, run the mixed-draft cases and
+  an English draft on a live model: each can pull the other into the wrong language.
 - Wraps `task` and the author's draft in `<task>` / `<draft>` and escapes fake delimiter
   characters.
 - Inserts an `Output language: …` line into `<task>` when the user picks an output language
   (see [output-languages.md](output-languages.md)).
 - Checks protected literals (paths, URLs, commands, code, model/tool names) — losing a literal
   rejects the rewrite, regardless of what the pack says.
+- Refuses a Vietnamese rewrite that turns anh/chị and em round (`server/rewrite-engine/role-guard.ts`).
 - Rejects an answer that has a preface, a refusal, commentary, or wraps the whole reply in a
   code fence.
 
@@ -104,8 +105,11 @@ checks can do both). Then run it against a cheap model:
 ```bash
 PASEO_LIVE=1 PASEO_EVAL_PROTOCOL=openai PASEO_EVAL_BASE_URL=https://<host>/v1 \
 PASEO_EVAL_MODEL=<model> PASEO_EVAL_KEY_ENV=<NAME_OF_KEY_VARIABLE> \
-npx vitest run tests/integration/rewrite-eval.test.ts
+npx vitest run tests/integration/rewrite-eval.test.ts -t "<case id>"
 ```
+
+`PASEO_EVAL_RUNS=<n>` repeats each case. Cases on who speaks to whom are in
+`tests/eval/people-cases.ts`.
 
 Open Settings → **Actions**: a new switch appears. Enabling two or more actions turns the pill
 into a menu. Changes to Actions reach the pill when the agent reopens or the plugin reloads.

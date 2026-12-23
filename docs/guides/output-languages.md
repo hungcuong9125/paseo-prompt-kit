@@ -35,9 +35,13 @@ Example `shared/languages/pt.json`:
   "schemaVersion": 1,
   "id": "pt",
   "label": "Português",
-  "instruction": "Write the message in Portuguese: translate every sentence, including verbs and connecting words from another language, in the author's own voice. Established technical terms (UI, session, API, ...) may stay as they are; keep every technical literal (paths, URLs, commands, code, identifiers, model and tool names) exactly as written."
+  "instruction": "Write the message in Portuguese. Where the draft is already in Portuguese, do not retranslate it: keep its sentences' own words for the author, the agent and everyone else. Translate only what is in another language, including verbs and connecting words. When you translate from a language with a different system of address, choose one word for the author and one for the agent and hold them through the whole message. Established technical terms (UI, session, API, ...) may stay as they are; keep every technical literal (paths, URLs, commands, code, identifiers, model and tool names) exactly as written."
 }
 ```
+
+Keep the "do not retranslate" and "one word for the author" clauses: without them a draft already in
+that language can lose its own terms of address. If the language needs a default for how the two
+people address each other, add one sentence, as `vi.json`, `ja.json` and `fr.json` do.
 
 Keep the "keep every technical literal …" clause in `instruction`: if the model translates a
 file name or a command too, the validator rejects the rewrite for a lost protected literal.

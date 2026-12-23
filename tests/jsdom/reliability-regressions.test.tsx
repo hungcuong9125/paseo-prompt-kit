@@ -1,4 +1,5 @@
 import { afterEach, expect, it } from "vitest";
+import { enabledActions } from "../../client/actions/enabled.js";
 import { createWebComposerAdapter } from "../../client/composer-bridge/web.js";
 import { createRewriteRunner } from "../../client/pills/rewrite-runner.js";
 import { registerAgentPills } from "../../client/pills/agent-pills.js";
@@ -68,7 +69,8 @@ it("lets the server resolve API provider mappings instead of rejecting the unuse
 
 it("keeps General as a direct button after its instructions change", async () => {
   const { pillButton } = await import("../../client/pills/agent-pills.js");
-  const actions = summarizeActions([], { general: { system: "Custom rules", task: "Rewrite" } }).actions;
+  const edited = promptKitSettingsSchema.parse({ actionOverrides: { general: { system: "Custom rules", task: "Rewrite" } } });
+  const actions = enabledActions(summarizeActions([], edited.actionOverrides).actions, edited);
   let ran = "";
   const button = pillButton(actions, async (id) => { ran = id; });
   expect(button.behavior.kind).toBe("action");

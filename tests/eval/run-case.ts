@@ -5,7 +5,8 @@ import { buildTaskPrompt } from "../../shared/action-registry/wrapper.js";
 import { validateRewriteOutput } from "../../server/rewrite-engine/output-validator.js";
 import { runRewrite } from "../../server/rewrite-engine/engine.js";
 import { createRewriteHarness, settings } from "../server/harness.js";
-import { SAMPLE_PACKS, SHARED_CHECKS, type EvalCase } from "./cases.js";
+import { SAMPLE_PACKS } from "./cases.js";
+import { SHARED_CHECKS, type EvalCase } from "./checks.js";
 
 /** Every failed check of one output, empty when the output holds up. */
 export function failures(evalCase: EvalCase, output: string): string[] {
@@ -23,7 +24,7 @@ export async function rewriteLive(
   endpoint: { protocol: "openai" | "anthropic" | "gemini" | "cloudflare"; baseUrl: string; keyEnv: string; model: string },
   seams: { fetch?: typeof globalThis.fetch; env?: NodeJS.ProcessEnv } = {},
 ): Promise<{ ok: true; text: string } | { ok: false; message: string }> {
-  const action = resolveAction(evalCase.actionId, SAMPLE_PACKS);
+  const action = resolveAction(evalCase.actionId, SAMPLE_PACKS, evalCase.actionOverrides);
   if (action === null) throw new Error(`eval case ${evalCase.id} names an unknown action`);
   const language = evalCase.outputLanguage === undefined ? null : resolveLanguage(evalCase.outputLanguage);
   if (language === undefined) throw new Error(`eval case ${evalCase.id} names an unknown output language`);
