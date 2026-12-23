@@ -1,6 +1,5 @@
 # Changelog
 
-<<<<<<< HEAD
 ## Unreleased
 
 This version rewrites in place on phone, desktop and web through Paseo's own Composer. It needs
@@ -31,16 +30,6 @@ This version rewrites in place on phone, desktop and web through Paseo's own Com
 - When a rewrite fails or its answer is refused, a message says why at once, and **Try again**
   stands beside the Composer.
 - A saved settings change reaches every open Paseo app at once.
-=======
-## 0.8.2 - 2026-12-23
->>>>>>> origin/main
-
-### Fixed
-
-- Settings: the editor of a bundled prompt has the same margin as the rows around it, instead of
-  touching the edges of its card.
-
-<<<<<<< HEAD
 ### Removed
 
 - The `/rewrite` command: write the prompt and press **Rewrite**, or **Rewrite prompt** where
@@ -53,7 +42,15 @@ This version rewrites in place on phone, desktop and web through Paseo's own Com
   cover Paseo's messages. If a rewrite ends while one of them is open, the message can be gone
   before you close it, and no notification follows. The rewrite is not lost: the buttons at the
   Composer you started it from show it.
-=======
+
+## 0.8.2 - 2026-12-23
+
+
+### Fixed
+
+- Settings: the editor of a bundled prompt has the same margin as the rows around it, instead of
+  touching the edges of its card.
+
 ## 0.8.1 - 2026-12-23
 
 Documentation only. The plugin's code is the same as in 0.8.0.
@@ -62,7 +59,6 @@ Documentation only. The plugin's code is the same as in 0.8.0.
   keys and limits, with an English example.
 - The long reference moved to [docs/SETTINGS.md](docs/SETTINGS.md),
   [docs/API-KEYS.md](docs/API-KEYS.md) and [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
->>>>>>> origin/main
 
 ## 0.8.0 - 2026-12-23
 
