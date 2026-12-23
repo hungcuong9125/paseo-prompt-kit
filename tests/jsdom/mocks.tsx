@@ -24,7 +24,10 @@ function toWebStyle(style: unknown): Record<string, unknown> | undefined {
 
 /** React Native props that have no DOM meaning; dropping them avoids unknown-prop noise. */
 function domProps(props: Record<string, unknown>): Record<string, unknown> {
-  const { testID, accessibilityRole, accessibilityLabel, style, ...rest } = props;
+  const {
+    testID, accessibilityRole, accessibilityLabel, accessibilityHint, accessibilityState,
+    selectable, style, ...rest
+  } = props;
   return {
     ...rest,
     ...(testID === undefined ? {} : { "data-testid": testID }),
@@ -39,7 +42,10 @@ function domProps(props: Record<string, unknown>): Record<string, unknown> {
  * modules. Vitest cannot parse React Native's Flow-typed entry, so the DOM
  * renderings below stand in for the host's primitives.
  */
+export const appState = { currentState: "active" };
+
 export const reactNativeMock = {
+  AppState: appState,
   Text: ({ children, ...props }: { children?: ReactNode } & Record<string, unknown>) =>
     createElement("span", domProps(props), children),
   View: ({ children, ...props }: { children?: ReactNode } & Record<string, unknown>) =>
@@ -114,8 +120,40 @@ function ComposerPill({
   );
 }
 
+/** Paseo's second sheet on a phone, its dialog on a desktop. */
+function Modal({
+  open,
+  onOpenChange,
+  children,
+}: {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  children: ReactNode;
+}) {
+  if (!open) return null;
+  const closing = createElement("button", { onClick: () => onOpenChange(false) }, "Close sheet");
+  return createElement("div", { "data-sheet": "" }, closing, children);
+}
+Modal.Content = ({ children }: { children: ReactNode }) => createElement("div", null, children);
+
+/** Paseo's icon button in a desktop Composer; what its press throws becomes a toast. */
+function Action({ title, disabled, onPress }: { title: string; disabled?: boolean; onPress(): void }) {
+  const press = () => {
+    try {
+      onPress();
+    } catch (error) {
+      toast.error((error as Error).message);
+    }
+  };
+  return createElement("button", { title, disabled, onClick: press });
+}
+
 export const pluginUiMock = {
   ComposerPill,
+  Modal,
+  Action,
+  Markdown: ({ children }: { children: string }) => createElement("article", null, children),
+  ScrollView: ({ children }: { children?: ReactNode }) => createElement("div", null, children),
   useToast: () => toast,
   Icon: ({ name, color }: { name: string; color?: string }) =>
     createElement("i", { "data-icon": name, style: { color } }),

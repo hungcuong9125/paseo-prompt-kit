@@ -4,6 +4,10 @@ import type { RewriteControl } from "./engine.js";
 
 /** How long an outcome waits for a phone that was away. */
 const KEEP_MS = 60 * 60 * 1_000;
+/** How long a cancelled id is remembered: longer than any start call can still be on its way. */
+const KEEP_CANCELLED_MS = 60 * 1_000;
+/** Ended jobs kept at once; the oldest go first. */
+export const MAX_ENDED = 50;
 
 export interface RewriteJobs {
   /** Runs `run` under `jobId`, once. Resolves when its target is settled or it has ended. */
@@ -28,17 +32,27 @@ interface Job {
 /** The rewrites this daemon process is running or has finished, in memory only. */
 export function createRewriteJobs(): RewriteJobs {
   const jobs = new Map<string, Job>();
-  const expiries = new Set<ReturnType<typeof setTimeout>>();
+  /** One per ended job, oldest first. */
+  const expiries = new Map<string, ReturnType<typeof setTimeout>>();
   let closed = false;
 
-  function expire(jobId: string): void {
+  function forget(jobId: string): void {
+    clearTimeout(expiries.get(jobId));
+    expiries.delete(jobId);
+    jobs.delete(jobId);
+  }
+
+  function expire(jobId: string, afterMs: number): void {
     if (closed) return;
-    const timer = setTimeout(() => {
-      expiries.delete(timer);
-      jobs.delete(jobId);
-    }, KEEP_MS);
+    clearTimeout(expiries.get(jobId));
+    expiries.delete(jobId);
+    const timer = setTimeout(() => forget(jobId), afterMs);
     (timer as unknown as { unref?: () => void }).unref?.();
-    expiries.add(timer);
+    expiries.set(jobId, timer);
+    for (const oldest of expiries.keys()) {
+      if (expiries.size <= MAX_ENDED) break;
+      forget(oldest);
+    }
   }
 
   return {
@@ -61,8 +75,9 @@ export function createRewriteJobs(): RewriteJobs {
       const job: Job = { controller, settled, outcome, ended: "no" };
       jobs.set(jobId, job);
       void outcome.then(() => {
-        if (job.ended === "no") job.ended = "itself";
-        expire(jobId);
+        if (job.ended !== "no") return;
+        job.ended = "itself";
+        expire(jobId, KEEP_MS);
       });
       return settled;
     },
@@ -76,10 +91,12 @@ export function createRewriteJobs(): RewriteJobs {
             outcome: Promise.resolve(rewriteCancelled()),
             ended: "cancelled",
           });
-          expire(jobId);
+          expire(jobId, KEEP_CANCELLED_MS);
         }
         return true;
       }
+      if (job.ended === "cancelled") return true;
+      expire(jobId, KEEP_CANCELLED_MS);
       if (job.ended === "itself") {
         job.outcome = Promise.resolve(rewriteCancelled());
         return false;
@@ -92,7 +109,7 @@ export function createRewriteJobs(): RewriteJobs {
     close() {
       closed = true;
       for (const job of jobs.values()) job.controller.abort();
-      for (const timer of expiries) clearTimeout(timer);
+      for (const timer of expiries.values()) clearTimeout(timer);
       jobs.clear();
       expiries.clear();
     },

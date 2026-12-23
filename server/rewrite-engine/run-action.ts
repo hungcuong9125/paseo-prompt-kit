@@ -79,6 +79,7 @@ export function createActionRunner(dependencies: ActionRunnerDependencies = {}) 
       {
         agentId: input.agentId,
         workspaceId: input.workspaceId,
+        draftModel: input.draftModel,
         systemPrompt: buildSystemPrompt(action),
         originalPrompt: input.originalPrompt,
         taskPrompt: buildTaskPrompt(action, input.originalPrompt, language?.instruction ?? null),

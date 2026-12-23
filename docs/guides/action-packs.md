@@ -25,8 +25,8 @@ Naming rule: `id` matches `^[a-z][a-z0-9-]*$` and **matches the file name**
 | `id` | the action's id, used in settings `actionEnabled` | unique; a duplicate id rejects both packs |
 | `version` | positive integer, display/log only | bump it when the prompt changes |
 | `enabledByDefault` | on by default or not | the user changes this in Settings → Actions |
-| `title` | name on the pill and in Settings | short, verb-first: "Improve image prompt" |
-| `description` | one sentence under the switch in Settings | |
+| `title` | name in the list behind **Rewrite** and in Settings | short, verb-first: "Improve image prompt" |
+| `description` | one sentence under the title, in that list and in Settings | |
 | `icon` | a Lucide icon name (`Image`, `FileText`, `Search`, `Sparkles`) | a wrong name ⇒ blank icon, no error |
 | `context.mode` | `"prompt-only"` | the only value this build accepts |
 | `output.mode` | `"replace-composer"` | the only value this build accepts |
@@ -108,7 +108,7 @@ npx vitest run tests/integration/rewrite-eval.test.ts
 ```
 
 Open Settings → **Actions**: a new switch appears. With two or more actions
-enabled, each shows as its own pill. A saved change reaches the pills at once.
+enabled, **Rewrite** lists them. A saved change reaches every open app at once.
 
 ## When a pack doesn't show up
 

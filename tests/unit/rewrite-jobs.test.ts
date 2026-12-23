@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createRewriteJobs } from "../../server/rewrite-engine/jobs.js";
+import { MAX_ENDED, createRewriteJobs } from "../../server/rewrite-engine/jobs.js";
 import type { RewriteOutcome } from "../../shared/rpc.js";
 
 const DONE: RewriteOutcome = {
@@ -61,6 +61,30 @@ it("says whether a cancel stopped the job, the same however often it is asked", 
     await vi.advanceTimersByTimeAsync(0);
   }
   expect(await jobs.outcome("ended")).not.toEqual(DONE);
+});
+
+it("forgets a cancelled id soon, and keeps no more than its share of ended jobs", async () => {
+  const jobs = createRewriteJobs();
+  jobs.cancel("never-started");
+  void jobs.start("stopped", () => new Promise(() => {}));
+  jobs.cancel("stopped");
+  await vi.advanceTimersByTimeAsync(30_000);
+  expect(jobs.outcome("never-started")).not.toBeNull();
+  await vi.advanceTimersByTimeAsync(31_000);
+  expect(jobs.outcome("never-started")).toBeNull();
+  expect(jobs.outcome("stopped")).toBeNull();
+
+  void jobs.start("running", () => new Promise(() => {}));
+  for (let job = 0; job <= MAX_ENDED; job += 1) {
+    await jobs.start(`job-${job}`, async () => DONE);
+    await vi.advanceTimersByTimeAsync(0);
+  }
+  expect(jobs.outcome("job-0")).toBeNull();
+  expect(await jobs.outcome("job-1")).toEqual(DONE);
+  expect(jobs.outcome("running")).not.toBeNull();
+  for (let job = 0; job < MAX_ENDED * 3; job += 1) jobs.cancel(`flood-${job}`);
+  expect(jobs.outcome("flood-0")).toBeNull();
+  expect(vi.getTimerCount()).toBe(MAX_ENDED);
 });
 
 it("leaves no timer behind once closed", async () => {

@@ -168,13 +168,23 @@ describe("runRewrite: current model", () => {
 describe("runRewrite: no agent (draft Composer)", () => {
   const draft = { ...REWRITE_REQUEST, agentId: null };
 
-  it("refuses the current-model path with a message naming the alternatives", async () => {
+  it("runs on the model chosen for the new agent, without reading any agent", async () => {
+    const harness = createRewriteHarness({});
+    const draftModel = { provider: "claude", model: "claude-haiku-4-5", thinkingOptionId: null };
+    const output = await runRewrite(harness.paseo, { ...draft, draftModel }, { settings: await settings(), spawn: harness.spawn });
+    expect(output).toMatchObject({ status: "ok", model: draftModel });
+    expect(harness.spawned[0]?.command).toBe("claude");
+    expect(harness.spawned[0]?.args).toContain("claude-haiku-4-5");
+    expect(harness.mainAgentCalls).toEqual([]);
+  });
+
+  it("refuses the current-model path until a model is chosen, naming the alternatives", async () => {
     const harness = createRewriteHarness({});
     const output = await runRewrite(harness.paseo, draft, { settings: await settings(), spawn: harness.spawn });
     expect(output.status).toBe("error");
     if (output.status !== "error") throw new Error("expected error");
     expect(output.error.code).toBe("invalid_selection");
-    expect(output.error.message).toContain("no agent yet");
+    expect(output.error.message).toContain("Choose one beside the prompt, or a dedicated model or Direct API");
     expect(harness.spawned).toEqual([]);
     expect(harness.mainAgentCalls).toEqual([]);
   });
@@ -196,7 +206,7 @@ describe("runRewrite: no agent (draft Composer)", () => {
     expect(harness.mainAgentCalls).toEqual([]);
   });
 
-  it("ignores provider mappings on the API path and needs the dedicated endpoint", async () => {
+  it("needs the dedicated endpoint on the API path while no model is chosen", async () => {
     const harness = createRewriteHarness({});
     const output = await runRewrite(harness.paseo, draft, {
       settings: await settings({

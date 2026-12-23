@@ -1,6 +1,6 @@
 # PromptKit
 
-PromptKit is a Paseo plugin that rewrites the prompt in your Composer before you send it. It adds a `Rewrite` pill above the Composer of a running agent, on phone, desktop and web. The rewrite replaces the Composer text in your own voice — first person, speaking to the agent — and keeps your language and every protected literal (URLs, absolute paths, shell commands, code blocks, model and tool names).
+PromptKit is a Paseo plugin that rewrites the prompt in your Composer before you send it. It adds a `Rewrite` pill above the Composer of a running agent, and an entry beside the first prompt of a new one, on phone, desktop and web. The rewrite replaces the Composer text in your own voice — first person, speaking to the agent — and keeps your language and every protected literal (URLs, absolute paths, shell commands, code blocks, model and tool names).
 
 ![PromptKit rewriting a prompt in the Paseo Composer](docs/images/promptkit-promo.gif)
 
@@ -12,25 +12,35 @@ See [CHANGELOG.md](CHANGELOG.md) for release notes. Version **0.7.0** includes e
 
 Write in the Composer of a running agent. A `Rewrite` pill appears above it.
 
-- **Press `Rewrite`.** The pill counts the seconds. **Stop** ends the model call and leaves your text as it is. If the connection is down, the pill says **Stopping** until Paseo confirms; meanwhile the model call may go on, to its time limit at most, but its result is never used.
+- **Press `Rewrite`.** With several actions enabled, choose one; the one used last is marked. A wait of more than two seconds shows its seconds and a **Stop** pill. Press the waiting pill itself for the time limit, how long a rewrite usually takes, and Stop at any moment.
 - **The rewrite lands in the Composer.** **Undo** puts your own text back, **Redo** the rewrite. Edits you make to either one are kept.
-- **You can keep typing.** Text you changed is never overwritten: the rewrite waits behind **Rewrite ready**. Press it to put the rewrite in; Undo returns what you had typed.
-- **You can leave.** Open another agent, lock the phone or lose the connection: the daemon finishes the rewrite and keeps it for an hour, and Paseo picks it up when it is back. If you left your text alone, the rewrite is in the Composer when you return.
+- **Read a long one comfortably.** **Read** opens both versions at reading size, one tab each. From there, edit in the Composer, put the original back, or rewrite the original once more.
+- **You can keep typing.** Text you changed is never overwritten: the rewrite waits behind **Rewrite ready**. Press it to read the rewrite, then put it in or rewrite your newer text instead. Undo returns what you had typed.
+- **You can leave.** Open another agent, lock the phone, lose the connection or close the app: the daemon finishes the rewrite and keeps it for an hour, and Paseo picks it up when it is back. If you left your text alone, the rewrite is in the Composer when you return. If you are not looking when it is done, Paseo sends a notification, which never holds prompt text.
+- **After you send**, **Last rewrite** still opens the rewrite and its original.
 - **If it fails**, your text is unchanged. Press the warning for the reason, or **Try again**.
 
-Sending or emptying the prompt ends its rewrite. PromptKit never sends a message; you review the result and send it yourself.
+Emptying the prompt stops a rewrite that is still running. PromptKit never sends a message; you review the result and send it yourself.
+
+If you stop while the connection is down, the pill says **Stopping** until Paseo confirms. Until then the model call may go on, to its time limit at most; its result is never used. If Paseo stays away past that limit, PromptKit says it couldn't be reached.
+
+### The first prompt, before there is an agent
+
+In a new agent tab and on the New workspace screen, PromptKit sits among the Composer's own controls:
+
+- **On a phone**, tap the model button under the prompt, then **Rewrite prompt**. The wait, the result and the way back to your original show in the sheet that opens. You can close it: the rewrite waits in the same place.
+- **On desktop and web**, press the PromptKit icon beside the model. The rewrite lands in the prompt; press the icon again for both versions.
+
+With **Provider CLI** and **Current agent model**, choose the new agent's model first. Every other setup needs none.
 
 ## What this version no longer has
 
-This version needs **Paseo 0.21.2 or later**, on the daemon and in every app. Coming from 0.7.0 or earlier, three things are gone:
+This version needs **Paseo 0.21.2 or later**, on the daemon and in every app. Coming from 0.7.0 or earlier, two things are gone, and what they did is done elsewhere:
 
 | Gone | What to do instead |
 |---|---|
-| The `/rewrite <prompt>` command | Write the prompt in the agent's Composer and press **Rewrite**. |
-| The PromptKit sheet on the phone, with its **Send** | The `Rewrite` pill now works in the Composer on the phone too, with Stop, Undo and Redo. Send with Paseo's own button. |
-| Rewriting the first prompt of a new agent tab (it needed `/rewrite`) | Nothing yet. Send a first message; from then on that agent has the pill. |
-
-Still to come, not in this version: rewriting before an agent exists (a new agent tab, or the New workspace screen), a comfortable view for reading a long rewrite, and Undo that survives closing the app.
+| The `/rewrite <prompt>` command | Write the prompt and press **Rewrite**, or **Rewrite prompt** where there is no agent yet. |
+| The PromptKit sheet on the phone as the place where you rewrite, with its **Send** | The rewrite lands in the Composer on the phone too. Send with Paseo's own button. |
 
 ## The General action
 
@@ -103,7 +113,7 @@ Open PromptKit's settings from Paseo Settings → Plugins → the `…` menu on 
 
 The screen reads top to bottom in setup order:
 
-1. **Actions** — one switch per action, bundled or custom; up to 6 can be on. One enabled action shows as the `Rewrite` pill; two or more show one pill each, under their own names; none shows no pill. A lone action shows as **Always on**, with no switch. Saving updates the pills in every open Paseo app.
+1. **Actions** — one switch per action, bundled or custom; up to 6 can be on. With one enabled action, **Rewrite** runs it at once; with two or more it asks which; with none it is not shown. A lone action shows as **Always on**, with no switch. Saving updates every open Paseo app.
 2. **Prompts** — General, your custom prompts and **Add prompt** share one card. Press **Edit** beside General to change its rewrite and task instructions directly, then **Save**. Its identity stays `general`: editing does not create another action or turn the direct button into a menu. **Discard** removes unsaved edits. **Reset to default** requires confirmation and removes only that prompt's override, not endpoint or model settings. Core rules remain visible and read-only.
    **Add prompt** creates an optional additional action, written as action-pack JSON. It opens a sample (Blank template, Find the cause, Plan first, Review, Testable requirements, Session handoff, or a copy of one of yours); change the id, title and instructions, press **Apply** to check the JSON, then **Save**. Apply or cancel the custom editor before saving other settings. Existing custom actions are not automatically deleted or merged into General.
 3. **Rewrite engine** — Transport, Model source (Provider CLI only) and Output language. Every other section appears only when these need it.
@@ -125,7 +135,7 @@ The screen reads top to bottom in setup order:
 
 Choose **Apply** to validate the JSON and add it to the settings draft, then **Save** to persist it. Samples are copied, not linked: updating the plugin does **not** overwrite custom prompts you already saved. Reopen **Add prompt** to inspect a revised sample and copy the desired instructions into your existing prompt deliberately.
 
-Adding another enabled prompt adds a pill; editing General does not. To keep the single `Rewrite` pill, leave only the prompt you want enabled under **Actions**. Samples improve the instructions, but are not a guarantee of model output quality: review the rewritten message before sending it.
+Adding another enabled prompt makes **Rewrite** ask which one to use; editing General does not. To keep rewriting in one press, leave only the prompt you want enabled under **Actions**. Samples improve the instructions, but are not a guarantee of model output quality: review the rewritten message before sending it.
 
 ### Transport
 
@@ -330,9 +340,11 @@ Every one of these leaves the Composer text untouched.
 
 ## Limitations
 
-- A new agent tab before its first message, and the New workspace screen, have no `Rewrite` pill: Paseo shows pills only above a running agent's Composer.
+- A new agent tab before its first message, and the New workspace screen, have no pill: Paseo shows pills only above a running agent's Composer. On a phone the entry there is one tap further, behind the model button.
+- Paseo gives a plugin no name for a Composer without an agent. PromptKit knows its rewrite by the text. A finished rewrite that waits there can therefore also show in another new prompt within the hour; it is never put over other text unasked.
 - Closing the app, or reloading or removing the plugin in it, tells the daemon nothing by itself. A rewrite running then ends when it is done or at its time limit; when the plugin stops on the daemon too, its model calls are ended at once.
-- Undo, Redo and a rewrite in progress live as long as the Paseo app keeps running. If the app is closed, reloaded or ended by the phone, the Composer keeps the text it has, without Undo.
+- To keep Undo and the last rewrite over a closed app, PromptKit stores the last 20 prompts with their rewrites on that device, in the same app storage where Paseo keeps drafts. They are not shared with your other devices.
+- PromptKit can't tell a sent prompt from one you emptied by hand, so **Last rewrite** stays after both.
 - A finished rewrite is held in the daemon's memory. If Paseo or the plugin restarts before it was picked up, PromptKit says so and you try again.
 - Paseo tells a plugin about a keystroke once it is drawn. A letter typed in the very instant the rewrite lands (one frame, under 20 ms) can be replaced with it.
 - Only `General` ships. Any other action is a custom action you write in Settings, or a pack you bundle as a JSON file — see `docs/EXTENDING.md`.

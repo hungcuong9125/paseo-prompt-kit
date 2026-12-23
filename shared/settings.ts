@@ -99,3 +99,10 @@ export const promptKitSettings = defineSettings({
 export function isDedicatedSelectionComplete(settings: PromptKitSettings): boolean {
   return settings.dedicatedProvider !== null && settings.dedicatedModel !== null;
 }
+
+/** Whether a rewrite can only run on the model its Composer shows. */
+export function takesComposerModel(
+  settings: Pick<PromptKitSettings, "transport" | "modelMode" | "apiEndpointId">,
+): boolean {
+  return settings.transport === "cli" ? settings.modelMode === "current" : settings.apiEndpointId === null;
+}

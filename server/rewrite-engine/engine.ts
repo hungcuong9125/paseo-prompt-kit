@@ -1,4 +1,4 @@
-import type { RewriteOutcome } from "../../shared/rpc.js";
+import type { DraftModel, RewriteOutcome } from "../../shared/rpc.js";
 import { effectiveTimeoutMs, type PromptKitSettings } from "../../shared/settings.js";
 import { noTrace, type Trace } from "../log.js";
 import { resolveTarget } from "../model-resolver/resolver.js";
@@ -13,7 +13,9 @@ import { validateRewriteOutput } from "./output-validator.js";
 export interface RewriteRequest {
   /** Null for a Composer that has no agent yet. */
   agentId: string | null;
-  workspaceId: string;
+  workspaceId: string | null;
+  /** What a new agent is set to run with, while there is no agent. */
+  draftModel?: DraftModel | undefined;
   systemPrompt: string;
   /** The user's own prompt; protected-literal validation runs against this, not the wrapper. */
   originalPrompt: string;
@@ -63,7 +65,7 @@ export async function runRewrite(
 
   const deadline = new RewriteDeadline(timeoutMs, dependencies.signal);
   try {
-  const target = await deadline.wait(resolveTarget(paseo, request.agentId, settings));
+  const target = await deadline.wait(resolveTarget(paseo, request, settings));
   dependencies.onTarget?.();
   if (!target.ok) {
     trace("target refused", { code: target.error.code, message: target.error.message });

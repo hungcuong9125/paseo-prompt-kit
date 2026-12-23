@@ -8,6 +8,7 @@ import type { CodexRewriteInput, CodexSessions } from "../../server/transports/c
 
 export interface FakeAgent {
   id: string;
+  title: string | null;
   provider: string;
   model: string | null;
   thinkingOptionId: string | null;
@@ -74,6 +75,7 @@ export function stdoutFor(command: string, text: string): string {
 export function createRewriteHarness(input: HarnessInput = {}): Harness {
   const agent: FakeAgent = {
     id: "agent-1",
+    title: null,
     provider: "pi-custom",
     model: "acme/model-a",
     thinkingOptionId: "high",
@@ -186,6 +188,7 @@ export function servePlugin(paseo: PaseoApi, values: PromptKitSettings, dependen
         subscribe: () => () => undefined,
       }),
       handle: (contract: { name: string }, handler: Handler) => void handlers.set(contract.name, handler),
+      notifications: { send: async () => undefined },
     } as never,
     dependencies,
   );

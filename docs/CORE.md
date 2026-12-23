@@ -34,7 +34,7 @@ directory read at runtime.
 ## 2. Layout and one-sentence responsibilities
 
 ```text
-index.client.tsx                 Registers the Composer pills and the Settings screen; owns the rewrite store for the plugin's lifetime.
+index.client.tsx                 Registers everything PromptKit shows in Paseo; the client's composition root.
 index.server.ts                  Registers settings, RPCs and subscriptions; the daemon's composition root.
 
 shared/                          Contract shared by both bundles
@@ -62,14 +62,31 @@ shared/                          Contract shared by both bundles
 client/                          The app-side contribution
   rewrite/                       Rewrites on this client, owned by the plugin and not by a screen
     job.ts                         Pure: the life of one rewrite and which version the Composer holds.
-    rewrites.ts                    One job per agent: starts, stops, places, puts back.
+    rewrites.ts                    One job per seat (a Composer), twenty at most: starts, stops, places, puts back.
     watch-outcome.ts               Asks the daemon for an outcome across dropped connections.
-    stop-job.ts                    Tells the daemon to stop a job until it answers.
+    stop-job.ts                    Tells the daemon to stop a job until it answers, or until the job must be over.
     choices.ts                     The enabled actions as last read; a failed read keeps them.
-  pills/                         What the person sees above the Composer
-    rewrite-pills.tsx              The pills for one agent, and the toast when a rewrite ends.
+    habits.ts                      What was learnt about this person: last action, usual wait, tip shown.
+    memory.ts                      Carries jobs and habits over a closed app, in Paseo's device storage.
+    timing.ts                      How a wait looks at this moment.
     use-cleared-job.ts             Decides when a prompt was sent or emptied, which ends its rewrite.
-    pill-icons.tsx                 Icons that keep their own colour (spinner, warning, dot).
+    use-ending-toast.ts            Says how a rewrite ended to someone who sees no panel.
+    use-stop.ts                    Stops a rewrite and says what came of it.
+  pills/                         What the person sees above the Composer
+    rewrite-pills.tsx              The pills for one agent.
+  panel/                         What needs more room than a pill, in Paseo's sheet or popover
+    panel.tsx                      Picks the view for a seat's job.
+    chooser.tsx, waiting.tsx, reader.tsx, failure.tsx
+    parts.tsx                      Heading, note, button and footer those views share.
+  draft/                         Composers without an agent
+    draft-item.tsx                 The entry among the Composer's controls.
+    draft-row.tsx                  How that entry looks in a phone's Agent settings.
+    draft-seats.ts                 Finds the rewrite of a Composer that Paseo does not name.
+    likeness.ts                    Pure: how much two texts share.
+    new-workspace-tip.tsx          Says once per phone where the entry is.
+  prompt-kit-client.ts           What all of these share.
+  presence.ts                    Which Composers and panels are on screen.
+  state-icons.tsx                Icons that keep their own colour (spinner, warning, dot).
   icon.ts                        The plugin's single icon.
   settings/                      The Settings screen (feature folder)
     settings-screen.tsx            Composition root: status bar + sections in order.
@@ -96,8 +113,8 @@ server/                          The daemon-side contribution
     engine.ts                      resolveTarget → transport → validateRewriteOutput under one deadline.
     deadline.ts                    Owns cancellation across asynchronous rewrite phases.
     run-action.ts                  Runs one enabled action over one prompt; logs the outcome, never content.
-    jobs.ts                        The rewrites this daemon is running or has finished, kept an hour in memory.
-    job-handlers.ts                Serves start, cancel and watch over those jobs.
+    jobs.ts                        The rewrites this daemon runs, and the last 50 that ended, an hour at most.
+    job-handlers.ts                Serves start, cancel, received and watch over those jobs.
     output-validator.ts            Rejects preface/refusal/commentary/lost literals.
   model-resolver/                Decides the provider/model/thinking option and transport for a request
     resolver.ts                    Three paths: current-CLI, dedicated-CLI, API (mapped provider or selected endpoint). Fails closed.
@@ -107,6 +124,7 @@ server/                          The daemon-side contribution
     api/                           protocol.ts (interface), openai/anthropic/gemini/cloudflare.ts, key.ts (read), secrets-store.ts (write-only), runner.ts
   stored-settings.ts             Reads PromptKit's own settings document, or says why it can't.
   enabled-actions.ts             Keeps every open client told which actions are enabled.
+  away-notices.ts                Tells a person who is not looking that their rewrite has ended.
   log.ts                         Logging that never carries a prompt or an output.
   paseo-types.ts                 Paseo types inferred from the server SDK (never imports the client package).
 ```
@@ -167,10 +185,11 @@ execution modes. Listing and execution resolve through the same effective regist
 
 | RPC | In | Out |
 |---|---|---|
-| `prompt-kit.rewrite.start` | `jobId` (made by the client), `actionId` (regex), `agentId` (null on a draft), `workspaceId`, `originalPrompt` ≤ 50,000 | `limitMs`, once the target is resolved; the rewrite goes on |
+| `prompt-kit.rewrite.start` | `jobId` (made by the client), `actionId` (regex), `agentId` and `workspaceId` (null where there is no agent), `draftModel?` (what the new agent is set to), `originalPrompt` ≤ 50,000 | `limitMs`, once the target is resolved; the rewrite goes on |
 | `prompt-kit.rewrite.cancel` | `jobId` | `stopped`: the model call is aborted, or false when it had already ended; either way its outcome is dropped |
+| `prompt-kit.rewrite.received` | `jobId`, `away` (nobody looks at this app) | nothing; an outcome received by nobody within 4 s, or only away, is notified |
 | `prompt-kit.rewrite.watch` (subscription) | `jobId` | one event, `ok{rewrittenPrompt, model, durationMs, modelMs}` or `error{code, message}`, then closes |
-| `prompt-kit.actions.enabled` (subscription) | nothing | `ready{actions}` or `unreadable{error}`, at once and after every settings change |
+| `prompt-kit.actions.enabled` (subscription) | nothing | `ready{actions, needsModel}` or `unreadable{error}`, at once and after every settings change |
 | `prompt-kit.actions.list` | `customActions`, `actionOverrides` (from settings) | effective bundled + custom actions, including editable instructions and `custom`/`modified` markers, plus `rejected`; switches are **not** applied |
 | `prompt-kit.providers` | `cwd?` | daemon catalog + `available` |
 | `prompt-kit.api.test` | one endpoint + `secretsDir` | a model list or a coded error |
@@ -184,8 +203,8 @@ same registry as a bundled one and has no separate path.
 
 Starting a known `jobId` runs nothing again, and an unknown one is answered `job_lost`, so a
 client whose start call was cut off can ask what became of it. A cancel holds for a start that
-arrives after it, so the client sends it at once, repeats it until it is answered, and says
-"Stopped" only then. A client that Paseo closes can send nothing: its rewrites end by themselves,
+arrives after it, for a minute. The client sends it at once, repeats it until it is answered, and
+says "Stopped" only then; past the job's limit it gives up and says it couldn't reach Paseo. A client that Paseo closes can send nothing: its rewrites end by themselves,
 within the time limit. Reading the settings has its own 2 s limit and ends with the job's cancel.
 
 ---

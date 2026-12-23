@@ -5,8 +5,8 @@ import type { PluginIconProps } from "@getpaseo/plugin";
 /** React Native's small spinner is 20 px on iOS and takes no size there. */
 const SPINNER_PX = 20;
 
-/** Paseo draws pill icons in its muted colour; these keep the colour the state calls for. */
-export function pillIcons(colors: { accent: string; warning: string }) {
+/** Paseo draws a control's icon in its muted colour; these keep the colour the state calls for. */
+export function stateIcons(colors: { accent: string; warning: string }) {
   return {
     Busy: ({ size, color }: PluginIconProps) => (
       <View style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}>

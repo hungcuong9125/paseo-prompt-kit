@@ -26,7 +26,7 @@ export function ActionsSection({ actions, rejected, error, values, disabled, pat
   return (
     <SettingsSection
       title="Actions"
-      info={`One enabled action shows as the Rewrite pill; two or more show one pill each. Up to ${MAX_ENABLED_ACTIONS} can be on. Add your own under Custom actions.`}
+      info={`With one enabled action, Rewrite runs it at once; with two or more it asks which. Up to ${MAX_ENABLED_ACTIONS} can be on. Add your own under Custom actions.`}
     >
       <SettingsCard>
         {error !== null ? (

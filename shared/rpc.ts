@@ -62,9 +62,11 @@ export const rewriteStartRpc = defineRpc({
   input: z.object({
     jobId: rewriteJobIdSchema,
     actionId: z.string().regex(ACTION_ID_PATTERN),
-    /** Null for a draft Composer with no agent yet. */
+    /** Null for a Composer with no agent yet; Paseo names no workspace there either. */
     agentId: z.string().min(1).nullable(),
-    workspaceId: z.string().min(1),
+    workspaceId: z.string().min(1).nullable(),
+    /** What a new agent is set to run with, while there is no agent to ask. */
+    draftModel: rewriteModelSchema.optional(),
     originalPrompt: z.string().min(1).max(MAX_PROMPT_CHARS),
   }),
   output: z.object({ limitMs: z.number().positive() }),
@@ -76,6 +78,13 @@ export const rewriteCancelRpc = defineRpc({
   input: z.object({ jobId: rewriteJobIdSchema }),
   /** `stopped` is false when the rewrite had already ended by itself. */
   output: z.object({ stopped: z.boolean() }),
+});
+
+/** An app has the outcome. `away` when nobody is looking at that app, so the person is told. */
+export const rewriteReceivedRpc = defineRpc({
+  name: "prompt-kit.rewrite.received",
+  input: z.object({ jobId: rewriteJobIdSchema, away: z.boolean() }),
+  output: z.object({}),
 });
 
 /** Sends one event, the outcome, as soon as there is one; then closes. */
@@ -97,7 +106,12 @@ export const enabledActionsWatch = defineSubscription({
   name: "prompt-kit.actions.enabled",
   input: z.object({}),
   event: z.discriminatedUnion("status", [
-    z.object({ status: z.literal("ready"), actions: z.array(actionChoiceSchema) }),
+    z.object({
+      status: z.literal("ready"),
+      actions: z.array(actionChoiceSchema),
+      /** Whether a rewrite takes its model from the Composer, so a new agent must have one chosen. */
+      needsModel: z.boolean(),
+    }),
     z.object({ status: z.literal("unreadable"), error: z.string().min(1) }),
   ]),
 });
@@ -223,6 +237,7 @@ export const secretsStatusRpc = defineRpc({
 });
 
 export type RewriteStart = z.output<typeof rewriteStartRpc.input>;
+export type DraftModel = z.output<typeof rewriteModelSchema>;
 export type RewriteOutcome = z.output<typeof rewriteOutcomeSchema>;
 export type ActionChoice = z.output<typeof actionChoiceSchema>;
 export type EnabledActions = z.output<typeof enabledActionsWatch.event>;

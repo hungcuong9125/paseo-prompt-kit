@@ -4,7 +4,7 @@ import { enabledActionsWatch, type ActionChoice } from "../../shared/rpc.js";
 const ASK_AGAIN_MS = 5_000;
 
 export type Choices =
-  | { readonly status: "ready"; readonly actions: readonly ActionChoice[] }
+  | { readonly status: "ready"; readonly actions: readonly ActionChoice[]; readonly needsModel: boolean }
   /** Nothing has been read yet; `reason` says why. */
   | { readonly status: "unknown"; readonly reason: string };
 

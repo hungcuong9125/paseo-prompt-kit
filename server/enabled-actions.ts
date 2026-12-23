@@ -2,6 +2,7 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { enabledActions } from "../shared/action-registry/enabled.js";
 import { summarizeActions } from "../shared/action-registry/registry.js";
 import { enabledActionsWatch, type EnabledActions } from "../shared/rpc.js";
+import { takesComposerModel } from "../shared/settings.js";
 import { describeSettings, readStoredSettings, type SettingsRead, type StoredSettings } from "./stored-settings.js";
 
 function choices(stored: SettingsRead): EnabledActions {
@@ -9,6 +10,7 @@ function choices(stored: SettingsRead): EnabledActions {
   const { actions } = summarizeActions(stored.values.customActions, stored.values.actionOverrides);
   return {
     status: "ready",
+    needsModel: takesComposerModel(stored.values),
     actions: enabledActions(actions, stored.values).map(({ id, title, description, icon }) => ({
       id,
       title,

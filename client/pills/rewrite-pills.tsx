@@ -1,134 +1,113 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { useComposers, type PluginComposerPillItemProps } from "@getpaseo/plugin/client";
+import { useEffect, useMemo, useSyncExternalStore, type ComponentType } from "react";
+import {
+  useComposers,
+  type PluginComposerPillItemProps,
+  type PluginComposerPillPopoverProps,
+} from "@getpaseo/plugin/client";
 import { ComposerPill, useToast } from "@getpaseo/plugin/client/ui";
 import { PLUGIN_ICON } from "../icon.js";
-import type { Choices, ChoicesSource } from "../rewrite/choices.js";
-import type { Job, RunningJob } from "../rewrite/job.js";
-import type { ComposerSeat, Rewrites } from "../rewrite/rewrites.js";
-import { pillIcons } from "./pill-icons.js";
-import { useClearedJob } from "./use-cleared-job.js";
+import { Panel, type PanelProps } from "../panel/panel.js";
+import { enabledActions, type PromptKitClient } from "../prompt-kit-client.js";
+import { useMemory } from "../rewrite/memory.js";
+import { asItStands } from "../rewrite/job.js";
+import type { Seat } from "../rewrite/rewrites.js";
+import { seconds, useWait, type Wait } from "../rewrite/timing.js";
+import { useClearedJob } from "../rewrite/use-cleared-job.js";
+import { useEndingToast } from "../rewrite/use-ending-toast.js";
+import { useStop } from "../rewrite/use-stop.js";
+import { stateIcons } from "../state-icons.js";
 
-/** Past the daemon's own limit by this much, the answer is late because Paseo can't be reached. */
-const LATE_MS = 3_000;
-
-function seconds(ms: number): number {
-  return Math.max(0, Math.floor(ms / 1_000));
+function waitLabel(wait: Wait): string {
+  if (wait.unreachable) return "Waiting for Paseo";
+  return wait.calm ? "Rewriting" : `Rewriting ${seconds(wait.waitedMs)} s`;
 }
 
-function useSecondTick(active: boolean): void {
-  const [, tick] = useState(0);
-  useEffect(() => {
-    if (!active) return;
-    const timer = setInterval(() => tick((count) => count + 1), 1_000);
-    return () => clearInterval(timer);
-  }, [active]);
-}
+type Opened = ComponentType<PluginComposerPillPopoverProps>;
 
-/** Says how a rewrite ended, only to someone who watched it run. */
-function useEndingToast(job: Job | null): void {
-  const toast = useToast();
-  const last = useRef<Job | null>(job);
-  useEffect(() => {
-    const before = last.current;
-    last.current = job;
-    if (before?.phase !== "running" || job === null || job === before || job === before.prev) return;
-    if (job.phase === "failed") toast.error(failureTitle(job.error.code, before.limitMs));
-    if (job.phase === "ready") {
-      toast.show(job.placed === "rewrite" ? "Rewritten" : "Rewrite ready. Your text was left alone.");
-    }
-  }, [job, toast]);
-}
-
-/** Only while these pills are up: said over another agent's Composer, it would be about the wrong one. */
-function useStop(rewrites: Rewrites, agentId: string): () => void {
-  const toast = useToast();
-  const shown = useRef(false);
-  useEffect(() => {
-    shown.current = true;
-    return () => { shown.current = false; };
-  }, []);
-  return () => rewrites.stop(agentId, (stopped) => {
-    if (!shown.current) return;
-    toast.show(stopped ? "Stopped. Your text is unchanged." : "The rewrite had already ended. Your text is unchanged.");
-  });
-}
-
-function failureTitle(code: string, limitMs: number | null): string {
-  if (code !== "timeout") return "The rewrite didn't work. Your text is unchanged.";
-  return limitMs === null
-    ? "No answer in time. Your text is unchanged."
-    : `No answer after ${seconds(limitMs)} seconds. Your text is unchanged.`;
-}
-
-function runningLabel(job: RunningJob): string {
-  const waited = Date.now() - job.startedAt;
-  if (job.limitMs !== null && waited > job.limitMs + LATE_MS) return "Waiting for Paseo";
-  return `Rewriting ${seconds(waited)} s`;
-}
-
-function StartPills({ choices, start }: { choices: Choices; start(actionId: string): void }) {
-  if (choices.status === "unknown") {
-    return (
-      <ComposerPill icon={PLUGIN_ICON} label="Rewrite" onPress={() => Promise.reject(new Error(choices.reason))} />
-    );
-  }
-  const only = choices.actions.length === 1;
-  return choices.actions.map((action) => (
-    <ComposerPill
-      key={action.id}
-      icon={only ? PLUGIN_ICON : action.icon}
-      label={only ? "Rewrite" : action.title}
-      title={`${action.title}: ${action.description}`}
-      onPress={() => start(action.id)}
-    />
-  ));
+/** Panels as components, one pair per seat: Paseo mounts them in its own sheet or popover. */
+function panelsFor(client: PromptKitClient, seat: Seat, agentId: string): Record<PanelProps["opensOn"], Opened> {
+  const opening = (opensOn: PanelProps["opensOn"]): Opened =>
+    function RewritePanel({ theme, close }: PluginComposerPillPopoverProps) {
+      const composer = useComposers({ agentId })[0] ?? null;
+      const toast = useToast();
+      const edit = () => {
+        close();
+        composer?.focus().catch((error: Error) => toast.error(error.message));
+      };
+      return (
+        <Panel
+          client={client}
+          theme={theme}
+          seat={seat}
+          prompt={composer?.prompt ?? null}
+          opensOn={opensOn}
+          carriesWait={false}
+          close={close}
+          edit={edit}
+        />
+      );
+    };
+  return { chooser: opening("chooser"), job: opening("job") };
 }
 
 /** The pills above one agent's Composer: what is going on, then what to do about it. */
-export function createRewritePills(rewrites: Rewrites, source: ChoicesSource) {
-  /** The last text seen in each agent's Composer. */
-  const lastTexts = new Map<string, string>();
-  return function RewritePills({ agentId, workspaceId, theme }: PluginComposerPillItemProps) {
-    const job = useSyncExternalStore(rewrites.subscribe, () => rewrites.get(agentId));
-    const choices = useSyncExternalStore(source.subscribe, source.get);
+export function createRewritePills(client: PromptKitClient) {
+  const { rewrites, choices, habits, memory, onScreen } = client;
+  return function RewritePills({ agentId, workspaceId, theme, openPopover }: PluginComposerPillItemProps) {
+    const kept = useSyncExternalStore(rewrites.subscribe, () => rewrites.get(agentId));
+    const offered = useSyncExternalStore(choices.subscribe, choices.get);
     const prompt = useComposers({ agentId })[0]?.prompt ?? null;
-    const toast = useToast();
+    const job = asItStands(kept, prompt);
     const { accent, statusWarning } = theme.colors;
-    const icons = useMemo(() => pillIcons({ accent, warning: statusWarning }), [accent, statusWarning]);
-    useSecondTick(job?.phase === "running");
-    useEndingToast(job);
-    useClearedJob(rewrites, lastTexts, agentId, prompt);
-    const stop = useStop(rewrites, agentId);
+    const icons = useMemo(() => stateIcons({ accent, warning: statusWarning }), [accent, statusWarning]);
+    const seat = useMemo<Seat>(() => ({ id: agentId, agentId, workspaceId }), [agentId, workspaceId]);
+    const panels = useMemo(() => panelsFor(client, seat, agentId), [seat, agentId]);
+    const wait = useWait(job?.phase === "running" ? job : null, habits.usualMs());
+    const stop = useStop(client, agentId);
+    useMemory(memory);
+    useEndingToast(client, agentId, kept);
+    useClearedJob(rewrites, agentId, prompt);
+    useEffect(() => onScreen.enter(agentId), [agentId]);
+    // It came while this Composer could not be written to; the person changed nothing since.
+    const lands = job?.phase === "ready" && job.why === "away" && job.original === prompt;
+    useEffect(() => {
+      if (lands) rewrites.put(agentId, "rewrite");
+    }, [agentId, lands]);
 
-    if (prompt === null || prompt.trim() === "") return null;
+    if (prompt === null) return null;
+    const read = (label: string, icon = "BookOpen") => (
+      <ComposerPill key="read" icon={icon} label={label} onPress={() => openPopover(panels.job)} />
+    );
+    if (prompt.trim() === "") return job?.phase === "ready" ? read("Last rewrite") : null;
 
-    const seat: ComposerSeat = { agentId, workspaceId };
-    const start = (actionId: string) => rewrites.start(seat, actionId);
+    const start = (actionId: string, again: boolean) => {
+      rewrites.start(seat, actionId, again);
+      habits.chose(actionId);
+    };
+    const pressRewrite = () => {
+      if (offered.status === "unknown") return Promise.reject(new Error(offered.reason));
+      const [only, ...others] = offered.actions;
+      if (only !== undefined && others.length === 0) start(only.id, false);
+      else openPopover(panels.chooser);
+    };
+    const rewrite =
+      offered.status === "ready" && enabledActions(client).length === 0 ? null : (
+        <ComposerPill key="state" icon={PLUGIN_ICON} label="Rewrite" onPress={pressRewrite} />
+      );
 
-    if (job?.phase === "running") {
+    if (job === null) return rewrite;
+    if (job.phase === "running" && wait !== null) {
       return (
         <>
-          <ComposerPill
-            key="state"
-            icon={icons.Busy}
-            label={runningLabel(job)}
-            onPress={() => toast.show("You can leave, or keep typing. Text you change is left alone.")}
-          />
-          <ComposerPill key="stop" icon="Square" label="Stop" onPress={stop} />
+          <ComposerPill key="state" icon={icons.Busy} label={waitLabel(wait)} onPress={() => openPopover(panels.job)} />
+          {wait.calm ? null : <ComposerPill key="stop" icon="Square" label="Stop" onPress={stop} />}
         </>
       );
     }
-    if (job?.phase === "stopping") {
-      return (
-        <ComposerPill
-          key="state"
-          icon={icons.Busy}
-          label="Stopping"
-          onPress={() => toast.show("Paseo hasn't confirmed the stop yet. Your text won't be touched.")}
-        />
-      );
+    if (job.phase === "stopping") {
+      return <ComposerPill key="state" icon={icons.Busy} label="Stopping" onPress={() => openPopover(panels.job)} />;
     }
-    if (job?.phase === "failed") {
+    if (job.phase === "failed") {
       return (
         <>
           <ComposerPill
@@ -136,36 +115,37 @@ export function createRewritePills(rewrites: Rewrites, source: ChoicesSource) {
             icon={icons.Warning}
             label={job.error.code === "timeout" ? "Took too long" : "Couldn't rewrite"}
             title={job.error.message}
-            onPress={() => {
-              toast.error(job.error.message);
-              rewrites.dismiss(agentId);
-            }}
+            onPress={() => openPopover(panels.job)}
           />
-          <ComposerPill key="retry" icon="RotateCw" label="Try again" onPress={() => start(job.actionId)} />
+          <ComposerPill key="retry" icon="RotateCw" label="Try again" onPress={() => start(job.actionId, job.again)} />
         </>
       );
     }
-    if (job?.placed === "rewrite") {
-      return <ComposerPill key="undo" icon="Undo2" label="Undo" onPress={() => rewrites.put(agentId, "original")} />;
-    }
-    if (job?.placed === "none") {
+    if (job.phase !== "ready") return null;
+    if (job.placed === "rewrite") {
       return (
-        <ComposerPill
-          key="ready"
-          icon={icons.Dot}
-          label="Rewrite ready"
-          title="Put the rewrite in the Composer"
-          onPress={() => rewrites.put(agentId, "rewrite")}
-        />
+        <>
+          <ComposerPill key="state" icon="Undo2" label="Undo" onPress={() => rewrites.put(agentId, "original")} />
+          {read("Read")}
+        </>
       );
     }
-    return (
-      <>
-        <StartPills choices={choices} start={start} />
-        {job === null ? null : (
+    if (job.placed === "original") {
+      return (
+        <>
+          {rewrite}
           <ComposerPill key="redo" icon="Redo2" label="Redo" onPress={() => rewrites.put(agentId, "rewrite")} />
-        )}
-      </>
-    );
+        </>
+      );
+    }
+    if (job.why === "cleared") {
+      return (
+        <>
+          {rewrite}
+          {read("Last rewrite")}
+        </>
+      );
+    }
+    return <ComposerPill key="state" icon={icons.Dot} label="Rewrite ready" onPress={() => openPopover(panels.job)} />;
   };
 }

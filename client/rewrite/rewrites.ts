@@ -1,36 +1,76 @@
 import type { PluginClientContext, PluginComposer } from "@getpaseo/plugin/client";
 import {
   MAX_PROMPT_CHARS,
+  rewriteReceivedRpc,
   rewriteStartRpc,
+  type DraftModel,
   type RewriteOutcome,
 } from "../../shared/rpc.js";
-import { beforeIt, begin, fail, finish, put, stop, type Job, type Version } from "./job.js";
-import { stopJob } from "./stop-job.js";
+import { TIMEOUT_MS } from "../../shared/settings.js";
+import {
+  asItStands,
+  beforeIt,
+  begin,
+  emptied,
+  fail,
+  finish,
+  put,
+  stop,
+  type Job,
+  type RunningJob,
+  type Version,
+} from "./job.js";
+import { stopJob, type Stopped } from "./stop-job.js";
 import { watchOutcome } from "./watch-outcome.js";
 
 /** How long to keep asking about a job whose start call failed: the daemon may have it anyway. */
 const UNSURE_MS = 20_000;
+/** Past a job's limit by this much, the daemon has ended it, whether or not it could be told to. */
+const SURELY_OVER_MS = 5_000;
+/** Seats whose job is kept; the ones untouched longest go first. */
+export const MAX_SEATS = 20;
 
 type Host = Pick<PluginClientContext, "rpc" | "subscribe" | "composers">;
+type SeatComposer = Pick<PluginComposer, "prompt" | "setPrompt">;
 
-export interface ComposerSeat {
-  readonly agentId: string;
-  readonly workspaceId: string;
+/** One Composer. A running agent's is known by its agent; one without an agent, by `draftSeatId`. */
+export interface Seat {
+  readonly id: string;
+  readonly agentId: string | null;
+  readonly workspaceId: string | null;
+  /** What the new agent is set to run with, while there is none. */
+  readonly draftModel?: DraftModel | undefined;
 }
 
-/** Every rewrite on this client, by agent. It belongs to the plugin, so no screen can take it away. */
+export interface RewritesOptions {
+  /** Whether nobody is looking at the app now. */
+  isAway(): boolean;
+  /** A rewrite was done after `waitedMs`. */
+  onRewritten(waitedMs: number): void;
+}
+
+/** Every rewrite on this client, by seat. It belongs to the plugin, so no screen can take it away. */
 export interface Rewrites {
-  get(agentId: string): Job | null;
-  subscribe(listener: () => void): () => void;
-  /** Throws, with a message for the person, when there is nothing to rewrite here. */
-  start(seat: ComposerSeat, actionId: string): void;
-  /** `onStopped` runs when the daemon has confirmed it: false when the rewrite had already ended. */
-  stop(agentId: string, onStopped: (stopped: boolean) => void): void;
+  get(seatId: string): Job | null;
+  entries(): readonly (readonly [seatId: string, job: Job])[];
+  subscribe(listener: (seatId: string) => void): () => void;
+  /**
+   * Rewrites the Composer's text or, with `again`, the original of the rewrite it holds.
+   * Throws, with a message for the person, when there is nothing to rewrite here.
+   */
+  start(seat: Seat, actionId: string, again: boolean): void;
+  /** `onStopped` runs once that is certain. */
+  stop(seatId: string, onStopped: (stopped: Stopped) => void): void;
   /** Puts a failure away. */
-  dismiss(agentId: string): void;
-  put(agentId: string, version: Version): void;
+  dismiss(seatId: string): void;
+  put(seatId: string, version: Version): void;
   /** The Composer was sent or emptied. */
-  cleared(agentId: string): void;
+  cleared(seatId: string): void;
+  /** Lends the Composer of a seat without an agent, which nothing else can reach, until released. */
+  attach(seatId: string, composer: SeatComposer): () => void;
+  attached(seatId: string): SeatComposer | null;
+  /** Takes back what an earlier run of the app kept, except where this one has begun its own. */
+  restore(saved: Readonly<Record<string, Job>>): void;
   close(): void;
 }
 
@@ -39,46 +79,65 @@ function newJobId(): string {
   return `${Date.now().toString(36)}-${random()}${random()}`;
 }
 
-export function createRewrites(client: Host): Rewrites {
+export function createRewrites(client: Host, { isAway, onRewritten }: RewritesOptions): Rewrites {
+  /** Least recently changed first. */
   const jobs = new Map<string, Job>();
-  const listeners = new Set<() => void>();
+  const touched = new Set<string>();
+  const lent = new Map<string, readonly { composer: SeatComposer }[]>();
+  const listeners = new Set<(seatId: string) => void>();
   /** Per running job id: stops following it. */
   const follows = new Map<string, () => void>();
   /** Per job id being stopped, whether or not a Composer still shows it: gives up telling the daemon. */
   const stops = new Map<string, () => void>();
 
-  function set(agentId: string, job: Job | null): void {
-    if (job === null) jobs.delete(agentId);
-    else jobs.set(agentId, job);
-    for (const listener of [...listeners]) listener();
+  function set(seatId: string, job: Job | null): void {
+    jobs.delete(seatId);
+    if (job !== null) jobs.set(seatId, job);
+    for (const [oldest, { phase }] of [...jobs]) {
+      if (jobs.size <= MAX_SEATS) break;
+      if (phase === "ready" || phase === "failed") jobs.delete(oldest);
+    }
+    for (const listener of [...listeners]) listener(seatId);
   }
 
-  function running(agentId: string, id: string) {
-    const job = jobs.get(agentId);
+  function change(seatId: string, job: Job | null): void {
+    touched.add(seatId);
+    set(seatId, job);
+  }
+
+  function running(seatId: string, id: string): RunningJob | null {
+    const job = jobs.get(seatId);
     return job?.phase === "running" && job.id === id ? job : null;
   }
 
-  function composerOf(agentId: string): PluginComposer | null {
-    return client.composers({ agentId })[0] ?? null;
+  function attached(seatId: string): SeatComposer | null {
+    return lent.get(seatId)?.at(-1)?.composer ?? null;
   }
 
-  function receive(agentId: string, id: string, outcome: RewriteOutcome): void {
+  function composerOf(seatId: string): SeatComposer | null {
+    return attached(seatId) ?? client.composers({ agentId: seatId })[0] ?? null;
+  }
+
+  function receive(seatId: string, id: string, outcome: RewriteOutcome): void {
     follows.delete(id);
-    const job = running(agentId, id);
+    const job = running(seatId, id);
     if (job === null) return;
-    if (outcome.status === "error") return set(agentId, fail(job, outcome.error));
-    const composer = composerOf(agentId);
+    void client.rpc(rewriteReceivedRpc, { jobId: id, away: isAway() }).catch(() => {});
+    if (outcome.status === "error") return change(seatId, fail(job, outcome.error));
+    onRewritten(outcome.durationMs);
+    const composer = composerOf(seatId);
     const done = finish(job, outcome.rewrittenPrompt, composer?.prompt ?? null);
-    if (done.placed === "none") return set(agentId, done);
+    if (done.placed === "none") return change(seatId, done);
     try {
       composer?.setPrompt(done.rewrite);
-      set(agentId, done);
+      change(seatId, done);
     } catch {
-      set(agentId, { ...done, placed: "none" });
+      change(seatId, { ...done, placed: "none", why: "away" });
     }
   }
 
-  function follow(agentId: string, id: string, starting: Promise<{ limitMs: number }>): void {
+  /** `starting` is the start call, null for a job an earlier run of the app started. */
+  function follow(seatId: string, id: string, starting: Promise<{ limitMs: number }> | null): void {
     let stopped = false;
     let stopWatching: () => void = () => {};
     let unsure: ReturnType<typeof setTimeout> | undefined;
@@ -87,7 +146,7 @@ export function createRewrites(client: Host): Rewrites {
       if (stopped) return;
       stopWatching = watchOutcome(client, id, (outcome) => {
         clearTimeout(unsure);
-        receive(agentId, id, outcome);
+        receive(seatId, id, outcome);
       });
     };
     follows.set(id, () => {
@@ -96,10 +155,11 @@ export function createRewrites(client: Host): Rewrites {
       clearTimeout(unsure);
       stopWatching();
     });
+    if (starting === null) return watch();
     starting.then(
       ({ limitMs }) => {
-        const job = running(agentId, id);
-        if (job !== null) set(agentId, { ...job, limitMs });
+        const job = running(seatId, id);
+        if (job !== null) change(seatId, { ...job, limitMs });
         watch();
       },
       (error: unknown) => {
@@ -107,74 +167,103 @@ export function createRewrites(client: Host): Rewrites {
         unsure = setTimeout(() => {
           stopWatching();
           const message = error instanceof Error ? error.message : String(error);
-          receive(agentId, id, { status: "error", error: { code: "job_lost", message } });
+          receive(seatId, id, { status: "error", error: { code: "job_lost", message } });
         }, UNSURE_MS);
         watch();
       },
     );
   }
 
-  function endOnDaemon(id: string, onStopped: (stopped: boolean) => void): void {
-    follows.get(id)?.();
-    stops.set(id, stopJob(client, id, (stopped) => {
-      stops.delete(id);
+  function endOnDaemon(job: RunningJob, onStopped: (stopped: Stopped) => void): void {
+    follows.get(job.id)?.();
+    const limit = job.startedAt + (job.limitMs ?? TIMEOUT_MS.runCapMs);
+    const giveUpAt = Math.max(limit, Date.now()) + SURELY_OVER_MS;
+    stops.set(job.id, stopJob(client, job.id, giveUpAt, (stopped) => {
+      stops.delete(job.id);
       onStopped(stopped);
     }));
   }
 
   return {
-    get: (agentId) => jobs.get(agentId) ?? null,
+    get: (seatId) => jobs.get(seatId) ?? null,
+    entries: () => [...jobs],
     subscribe(listener) {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    start({ agentId, workspaceId }, actionId) {
-      const previous = jobs.get(agentId) ?? null;
+    start(seat, actionId, again) {
+      const previous = jobs.get(seat.id) ?? null;
       if (previous?.phase === "running" || previous?.phase === "stopping") return;
-      const composer = composerOf(agentId);
-      if (composer === null) throw new Error("This agent's prompt can't be reached right now.");
-      const source = composer.prompt;
-      if (source.trim() === "") throw new Error("Write a prompt first.");
-      if (source.length > MAX_PROMPT_CHARS) {
+      const composer = composerOf(seat.id);
+      if (composer === null) throw new Error("This prompt can't be reached right now.");
+      const id = newJobId();
+      const job = begin(previous, { id, actionId, again, text: composer.prompt, startedAt: Date.now() });
+      if (job.source.trim() === "") throw new Error("Write a prompt first.");
+      if (job.source.length > MAX_PROMPT_CHARS) {
         throw new Error(`This prompt is too long to rewrite (over ${MAX_PROMPT_CHARS} characters).`);
       }
-      const id = newJobId();
-      set(agentId, begin(previous, { id, actionId, source, startedAt: Date.now() }));
+      const { agentId, workspaceId, draftModel } = seat;
+      change(seat.id, job);
       follow(
-        agentId,
+        seat.id,
         id,
-        client.rpc(rewriteStartRpc, { jobId: id, actionId, agentId, workspaceId, originalPrompt: source }),
+        client.rpc(rewriteStartRpc, {
+          jobId: id,
+          actionId,
+          agentId,
+          workspaceId,
+          draftModel,
+          originalPrompt: job.source,
+        }),
       );
     },
-    stop(agentId, onStopped) {
-      const job = jobs.get(agentId);
+    stop(seatId, onStopped) {
+      const job = jobs.get(seatId);
       if (job?.phase !== "running") return;
       const stopping = stop(job);
-      set(agentId, stopping);
-      endOnDaemon(job.id, (stopped) => {
-        if (jobs.get(agentId) !== stopping) return;
-        set(agentId, stopping.prev);
+      change(seatId, stopping);
+      endOnDaemon(job, (stopped) => {
+        if (jobs.get(seatId) !== stopping) return;
+        change(seatId, stopping.prev);
         onStopped(stopped);
       });
     },
-    dismiss(agentId) {
-      const job = jobs.get(agentId);
-      if (job?.phase === "failed") set(agentId, beforeIt(job));
+    dismiss(seatId) {
+      const job = jobs.get(seatId);
+      if (job?.phase === "failed") change(seatId, beforeIt(job));
     },
-    put(agentId, version) {
-      const job = jobs.get(agentId);
-      const composer = composerOf(agentId);
-      if (job?.phase !== "ready" || job.placed === version) return;
-      if (composer === null) throw new Error("This agent's prompt can't be reached right now.");
+    put(seatId, version) {
+      const job = jobs.get(seatId);
+      const composer = composerOf(seatId);
+      if (job?.phase !== "ready") return;
+      if (composer === null) throw new Error("This prompt can't be reached right now.");
+      if (asItStands(job, composer.prompt).placed === version) return;
       const next = put(job, version, composer.prompt);
       composer.setPrompt(next[version]);
-      set(agentId, next);
+      change(seatId, next);
     },
-    cleared(agentId) {
-      const job = jobs.get(agentId);
+    cleared(seatId) {
+      const job = jobs.get(seatId);
       if (job === undefined) return;
-      if (job.phase === "running") endOnDaemon(job.id, () => {});
-      set(agentId, null);
+      if (job.phase === "running") endOnDaemon(job, () => {});
+      change(seatId, emptied(job));
+    },
+    attach(seatId, composer) {
+      const loan = { composer };
+      lent.set(seatId, [...(lent.get(seatId) ?? []), loan]);
+      return () => {
+        const left = (lent.get(seatId) ?? []).filter((other) => other !== loan);
+        if (left.length === 0) lent.delete(seatId);
+        else lent.set(seatId, left);
+      };
+    },
+    attached,
+    restore(saved) {
+      for (const [seatId, job] of Object.entries(saved)) {
+        if (touched.has(seatId) || jobs.has(seatId)) continue;
+        set(seatId, job);
+        if (job.phase === "running") follow(seatId, job.id, null);
+      }
     },
     close() {
       // Paseo has cut this client off by now, so no cancel can leave; the daemon's limit ends the call.
@@ -182,6 +271,7 @@ export function createRewrites(client: Host): Rewrites {
       for (const giveUp of stops.values()) giveUp();
       stops.clear();
       jobs.clear();
+      lent.clear();
       listeners.clear();
     },
   };
