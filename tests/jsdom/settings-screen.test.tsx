@@ -879,9 +879,9 @@ describe("editable default prompts", () => {
       }
       return false;
     };
-    const buttons = [...view.querySelectorAll("button")].filter((button) => /Close editor|Reset to bundled/.test(button.textContent ?? ""));
-    const fields = [...view.querySelectorAll('[data-testid="prompt-kit-default-system"], [data-testid="prompt-kit-default-task"]')];
-    const texts = [...view.querySelectorAll("*")].filter((node) => node.childElementCount === 0 && /^(Rewrite instructions|Task instruction|Use Save or Discard)/.test(node.textContent ?? ""));
+    const buttons = Array.from(view.querySelectorAll("button")).filter((button) => /Close editor|Reset to bundled/.test(button.textContent ?? ""));
+    const fields = Array.from(view.querySelectorAll('[data-testid="prompt-kit-default-system"], [data-testid="prompt-kit-default-task"]'));
+    const texts = Array.from(view.querySelectorAll("*")).filter((node) => node.childElementCount === 0 && /^(Rewrite instructions|Task instruction|Use Save or Discard)/.test(node.textContent ?? ""));
     expect([buttons.length, fields.length, texts.length]).toEqual([2, 2, 3]);
     expect([...buttons, ...fields, ...texts].filter((node) => !padded(node)).map((node) => node.textContent?.slice(0, 30))).toEqual([]);
   });
