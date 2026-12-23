@@ -6,7 +6,7 @@ PromptKit is a Paseo plugin that rewrites the prompt in your Composer before you
 
 The rewrite runs one of three ways, chosen in Settings: the agent's own provider CLI with the model the Composer shows (the default), a provider CLI with a model you pick, or a direct request to an API you configure (OpenAI, Anthropic, Google Gemini, Cloudflare Workers AI, or anything speaking one of those protocols). A CLI runs headlessly in a temporary directory — no Paseo agent, no tab, no archive, no saved session — so your conversation never receives a rewrite turn.
 
-See [CHANGELOG.md](CHANGELOG.md) for release notes. Version **0.7.0** includes editable General instructions, the unified Prompts section, revised samples and stricter action and endpoint settings validation.
+See [CHANGELOG.md](CHANGELOG.md) for release notes. Version **0.8.0** keeps who speaks to whom in a rewrite, changes the default prompt and bundles four more prompts to switch on.
 
 ## Three ways to run it
 
@@ -53,7 +53,7 @@ paseo plugin add npm:paseo-prompt-kit
 paseo plugin ls
 ```
 
-Pin a release by adding its version, for example `npm:paseo-prompt-kit@0.7.0`. The plugin id stays `prompt-kit`, so reload and logs use that id:
+Pin a release by adding its version, for example `npm:paseo-prompt-kit@0.8.0`. The plugin id stays `prompt-kit`, so reload and logs use that id:
 
 ```bash
 paseo plugin reload prompt-kit
@@ -89,7 +89,7 @@ paseo plugin ls
 `--ref` chooses the initial branch, tag, or commit once; later `paseo plugin update prompt-kit` follows the remote's default HEAD. Pin a release instead of tracking `main` by giving `--ref` a tag:
 
 ```bash
-paseo plugin install hungcuong9125/paseo-prompt-kit --ref v0.7.0
+paseo plugin install hungcuong9125/paseo-prompt-kit --ref v0.8.0
 ```
 
 `paseo plugin ls` reports the installed commit.

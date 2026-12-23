@@ -1,9 +1,42 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 - 2026-12-23
+
+This version changes the default prompt for everyone and fixes rewrites that turned people's
+roles round. It removes nothing.
+
+### The default prompt changed
+
+- **General no longer turns every draft into a work order.** Before, it restated the draft as an
+  instruction, added working steps and ended with a "done" check, whatever the draft was. Now it
+  first sees what each part of the draft is, and keeps it that: a handover stays a handover, a
+  question stays a question, news and promises stay statements from the same person. A draft
+  that is already clear comes back almost unchanged and about as long as it was. One or two
+  sentences of careful practice are added only to a request that changes code or files.
+- **If you edited General yourself, your edit is kept and still used.** To get the new default:
+  **Prompts → General → Edit → Reset to bundled default**, confirm, then **Save**. Copy your own
+  text out first if you want to keep it. The new shared rules below apply under an edited
+  General too.
 
 ### Fixed
 
+- **A rewrite keeps who speaks to whom.** Your own word for yourself and for the agent, who does
+  what for whom, who receives each report and who promised what now survive a rewrite, under
+  every prompt. This matters most in languages where "I" and "you" are terms of address, such as
+  Vietnamese anh, chị and em: with the old prompts "Em sẽ trực giúp anh" could come back as
+  "Anh sẽ trực giúp em".
+- **A Vietnamese rewrite that still swaps anh/chị and em is refused.** If the model replaces
+  your word for yourself, turns round who does something for whom, or sends a report to someone
+  your draft sends nothing to, PromptKit keeps your draft and says why in one line; press the
+  control again to retry. This check reads Vietnamese only and does not catch an instruction
+  turned into a promise ("em bảo" becoming "em sẽ bảo").
+- **A rewrite stays in your draft's language**, or in the output language you chose. An answer
+  clearly in another language is refused and your draft is kept. When PromptKit cannot tell the
+  draft's language (a very short draft, or a language outside the bundled eight), it names none
+  and leaves the choice to the shared rules.
+- **Output languages no longer retranslate a draft already in that language**; they edit it and
+  keep its own words for people.
+- Checking a rewrite no longer slows down on a very long draft.
 - Settings: an API key or account ID you typed but did not save is now cleared when you switch
   endpoint or change its Protocol, Base URL, key or account ID variable, or Secrets directory, so
   it can no longer be stored under another endpoint. The stored-key status now always describes
@@ -19,11 +52,36 @@
   limits and times, and provider request ids are no longer logged. The setting's hint and the
   README now describe what is written.
 
+### Added
+
+- **Four more prompts, each with its own switch in Settings, off by default:** **Review** (ask
+  for an evidence-based review, report only), **QA check** (ask the agent to try the work for
+  real and report what happened), **Hand over** (hand work to the agent while you are away, with
+  who does what and who reports to whom), **Short and direct** (say the same in fewer words).
+  Switch one on under **Actions**; with two or more on, the control becomes a menu. Up to six
+  can be on.
+- General now has a switch like every other prompt, instead of "Always on".
+
 ### Changed
 
+- The sample **Review** is now the bundled Review prompt, and the sample "Session handoff" is
+  renamed **Handoff note**, since it asks the agent to write a note. Copies you already saved
+  are unaffected.
 - The Cloudflare preset's **Account ID** variable is now prefilled `CLOUDFLARE_ACCOUNT_ID`; the
   earlier prefill was misspelled. A Cloudflare endpoint you already saved keeps the name stored
   with it: rename your variable and edit the Account ID row to match.
+
+### Known limits
+
+- When a rewrite is translated into another output language, a sentence can go missing. Seen
+  every time with one Vietnamese handover draft translated into Korean on `qwen/qwen3.8-27b`;
+  Japanese and English kept every sentence of the same draft. Read a translated rewrite against
+  your draft before sending it.
+- If you already saved a prompt of your own under the id `review-work`, `qa-check`, `hand-over`
+  or `short-direct`, neither it nor the new bundled prompt loads and Settings shows
+  "Not loaded: <id>". Nothing is deleted: give your prompt another id and save to get both.
+- The interface is unchanged in this version, so the screenshots in the README still apply
+  apart from the longer Actions list.
 
 ## 0.7.0 - 2026-10-09
 
