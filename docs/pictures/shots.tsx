@@ -112,7 +112,7 @@ const SHOTS: Readonly<Record<string, Shot>> = {
     from: '[data-testid="prompt-kit-status"]',
     to: '[data-section="Actions"]',
   },
-  "rewrite-keeps-roles": {
+  "english-before-after": {
     view: (
       <div style={{ display: "flex", gap: 24, padding: 20 }}>
         <Composer caption="Before: the draft" agentId="before" />
