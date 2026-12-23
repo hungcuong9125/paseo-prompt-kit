@@ -128,7 +128,7 @@ path) a line in the status bar.
 5. Test: `tests/unit/settings.test.ts` (default + bounds), `tests/unit/settings-validation.test.ts`,
    `tests/jsdom/settings-screen.test.tsx` (row shows at the right time, Save sends the right
    value).
-6. README §Settings: one line for the new field.
+6. `docs/SETTINGS.md`: one line for the new field.
 
 UI primitives: use the host kit (`SettingsSection/Card/Row/Switch/Select/Input/Action`) for
 every row; `client/settings/ui/` holds only `Button`, `Notice`, `StatusBar` for what sits

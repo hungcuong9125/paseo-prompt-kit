@@ -10,22 +10,19 @@ import { validateRewriteOutput } from "../../server/rewrite-engine/output-valida
 import { summarizeActions } from "../../shared/action-registry/registry.js";
 import type { RewriteInput } from "../../shared/rpc.js";
 import { promptKitSettingsSchema, type PromptKitSettings } from "../../shared/settings.js";
-import { Toast, daemon, theme } from "./host.js";
+import { daemon, theme } from "./host.js";
 
 const DRAFT =
-  "Em sẽ trực giúp anh tới 5h chiều nhé, giờ anh phải ra ngoài nên giao lại cho em. mấy bạn còn đang chạy thì em nhắn, bảo các bạn ấy báo lại cho em. kiểm tra lại giúp anh 1 lượt nữa.";
-/** Two answers recorded from a model for this draft while 0.8.0 was being built; the second is from the old prompts. */
-const KEPT_ROLES =
-  "Em sẽ trực giúp anh tới 5h chiều nhé. Giờ anh phải ra ngoài nên giao lại cho em. Mấy bạn còn đang chạy thì em nhắn, bảo các bạn ấy báo lại cho em. Em kiểm tra lại giúp anh một lượt nữa.";
-const TURNED_ROLES =
-  "Anh sẽ trực giúp em tới 5h chiều nhé, giờ anh phải ra ngoài nên giao lại cho em. Với mấy bạn còn đang chạy, em nhắn bảo các bạn ấy báo lại cho em. Em kiểm tra lại giúp anh một lượt nữa nhé.";
+  "heading out for the afternoon so this one is yours. the export in src/billing/export.ts still drops the last row, find out why and fix it but dont change the column order. sam is still running the import tests, have him send the results to you not me. ill look at it when im back at 5";
+/** A real answer from qwen/qwen3.8-27b to this draft, recorded with the 0.8.0 prompts. */
+const ANSWER =
+  "I am heading out for the afternoon, so this is yours. The export in src/billing/export.ts still drops the last row; find out why and fix it, but do not change the column order. Sam is still running the import tests; have him send the results to you, not me. I will look at it when I am back at 5.";
 const OWN_GENERAL = {
   system: "Action: tidy up the draft.\n\nFix spelling and split long sentences. Keep my jokes. Never add a deadline.",
   task: "Tidy up the draft below. Output only the message.",
 };
 const MODELS = ["example-large", "example-small"];
 
-let recorded = KEPT_ROLES;
 daemon.answer = (name, input) => {
   switch (name) {
     case "prompt-kit.actions.list": {
@@ -39,7 +36,7 @@ daemon.answer = (name, input) => {
     case "prompt-kit.rewrite": {
       const { originalPrompt } = input as RewriteInput;
       const answerLanguage = resolveAnswerLanguage(null, originalPrompt)?.id ?? null;
-      const checked = validateRewriteOutput({ originalPrompt, output: recorded, answerLanguage });
+      const checked = validateRewriteOutput({ originalPrompt, output: ANSWER, answerLanguage });
       return checked.ok ? { status: "ok", rewrittenPrompt: checked.text } : { status: "error", error: checked.error };
     }
     default:
@@ -59,12 +56,11 @@ const composerHoldsDraft = (() => ({
 })) as unknown as ComposerLocator;
 const RewriteSheet = createRewriteSheet(composerHoldsDraft);
 
-function Sheet({ caption, agentId, children }: { caption: string; agentId: string; children?: ReactNode }) {
+function Sheet({ caption, agentId }: { caption: string; agentId: string }) {
   const props = { theme, layout: { compact: true, platform: "ios" }, context: "agent", workspaceId: "w", agentId, close: () => {} };
   return (
     <div id={agentId} style={{ width: 390 }}>
       <div style={{ color: theme.colors.foregroundMuted, fontSize: 13, margin: "0 0 10px 4px" }}>{caption}</div>
-      {children}
       <div style={{ padding: "8px 16px 16px", border: `1px solid ${theme.colors.border}`, borderRadius: 16, background: theme.colors.surface0 }}>
         <div style={{ fontWeight: 500, lineHeight: "22px", padding: "4px 0 28px" }}>PromptKit</div>
         <RewriteSheet {...(props as unknown as PluginButtonContentProps)} />
@@ -114,22 +110,6 @@ const SHOTS: Readonly<Record<string, Shot>> = {
       </div>
     ),
     act: () => press('#after [data-testid="prompt-kit-sheet-action-general"]'),
-  },
-  "0.8.0/rewrite-refused": {
-    values: TWO_PROMPTS,
-    view: (
-      <div style={{ padding: 20 }}>
-        <Sheet caption="The answer swapped anh and em: refused, draft kept" agentId="refused">
-          <div style={{ marginBottom: 10 }}>
-            <Toast />
-          </div>
-        </Sheet>
-      </div>
-    ),
-    act: () => {
-      recorded = TURNED_ROLES;
-      return press('[data-testid="prompt-kit-sheet-action-general"]');
-    },
   },
   "0.8.0/reset-edited-general": {
     values: { actionOverrides: { general: OWN_GENERAL } },
