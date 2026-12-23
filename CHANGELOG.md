@@ -31,6 +31,11 @@ This version rewrites in place on phone, desktop and web through Paseo's own Com
   stands beside the Composer.
 - A saved settings change reaches every open Paseo app at once.
 
+### Fixed
+
+- Settings: the editor of a bundled prompt has the same margin as the rows around it, instead of
+  touching the edges of its card.
+
 ### Removed
 
 - The `/rewrite` command: write the prompt and press **Rewrite**, or **Rewrite prompt** where

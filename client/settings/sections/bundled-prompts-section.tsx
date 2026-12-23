@@ -8,6 +8,7 @@ import type { PromptKitSettings } from "../../../shared/settings.js";
 import { REWRITE_CONTRACT } from "../../../shared/action-registry/rewrite-contract.js";
 import type { SettingsPatch } from "../draft.js";
 import { Button } from "../ui/button.js";
+import { RADIUS, SPACE, textStyles } from "../ui/tokens.js";
 
 /** Edits bundled instructions inside the Settings transaction without changing action identity. */
 export function BundledPromptsSection({ actions, values, patch, disabled, theme }: {
@@ -37,18 +38,19 @@ export function BundledPromptsSection({ actions, values, patch, disabled, theme 
     setConfirmReset(false);
     setEditing(null);
   };
-  const style = { padding: 12, borderWidth: 1, borderColor: theme.colors.border, color: theme.colors.foreground, backgroundColor: theme.colors.surface1, minHeight: 100, textAlignVertical: "top" as const };
+  const text = textStyles(theme);
+  const style = { padding: SPACE.md, borderRadius: RADIUS.lg, borderWidth: 1, borderColor: theme.colors.border, color: theme.colors.foreground, backgroundColor: theme.colors.surface1, minHeight: 100, textAlignVertical: "top" as const };
   return <>
       {actions?.filter((action) => !action.custom).map((action) => <SettingsAction key={action.id} label={action.title}
         hint={values.actionOverrides[action.id] ? "Default · Modified" : "Default · Bundled instructions"}
         actionLabel="Edit" disabled={disabled} onPress={() => { setEditing(action.id); setConfirmReset(false); }} />)}
-    {selected && instructions ? <View style={{ gap: 12, marginTop: 12 }}>
-      <Text style={{ color: theme.colors.foreground }}>Rewrite instructions</Text>
+    {selected && instructions ? <View style={{ gap: SPACE.md, padding: SPACE.lg }} testID="prompt-kit-default-editor">
+      <Text style={text.body}>Rewrite instructions</Text>
       <TextInput multiline value={instructions.system} onChangeText={(text) => change("system", text)} editable={!disabled} style={{ ...style, minHeight: 280 }} testID="prompt-kit-default-system" />
-      <Text style={{ color: theme.colors.foreground }}>Task instruction</Text>
+      <Text style={text.body}>Task instruction</Text>
       <TextInput multiline value={instructions.task} onChangeText={(text) => change("task", text)} editable={!disabled} style={style} testID="prompt-kit-default-task" />
-      <Text style={{ color: theme.colors.foregroundMuted }}>Use Save or Discard above. Core rules below are always applied and cannot be edited here.</Text>
-      <Text selectable style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{REWRITE_CONTRACT}</Text>
+      <Text style={text.muted}>Use Save or Discard above. Core rules below are always applied and cannot be edited here.</Text>
+      <Text selectable style={text.muted}>{REWRITE_CONTRACT}</Text>
       {values.actionOverrides[selected.id] ? <Button theme={theme} label={confirmReset ? "Confirm reset to bundled default" : "Reset to bundled default"} disabled={disabled}
         onPress={() => confirmReset ? reset() : setConfirmReset(true)} testID="prompt-kit-default-reset" /> : null}
       <Button theme={theme} label="Close editor" onPress={() => { setEditing(null); setConfirmReset(false); }} />
