@@ -53,8 +53,8 @@ roles round. It removes nothing.
 
 These are the plugin's own screens, drawn by the code of this version on a page outside the Paseo
 app, with invented text. The app's frame around them is simplified: the edge of the mobile sheet
-and the place of the error message differ a little on a real phone. The two rewrites are answers
-recorded from a model while this version was made and replayed to the screen, not a live run.
+differs a little on a real phone. The rewrite is a real answer from `qwen/qwen3.8-27b`, recorded
+with this version's prompts and replayed to the screen.
 
 **Five prompts, each with its own switch.** Only General is on until you switch on another; here
 Review was just switched on and waits for **Save**.
@@ -63,12 +63,7 @@ Review was just switched on and waits for **Save**.
 
 **A rewrite keeps the people.** Left, the draft; right, the text after pressing General.
 
-![The same Vietnamese message before and after General: em still keeps watch for anh, and the others still report to em](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/0.8.0/rewrite-keeps-roles.png)
-
-**A rewrite that swaps them is refused.** This answer, from the old prompts, began "Anh sẽ trực
-giúp em". The draft stays and one line says why.
-
-![A refused rewrite: the message reads "The rewrite turned round who does something for whom; your draft was kept." and the draft is still in the box](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/0.8.0/rewrite-refused.png)
+![A handover before and after General: the agent still fixes the export, and Sam still sends the test results to the agent](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/0.8.0/rewrite-keeps-roles.png)
 
 **Your own General is kept until you reset it.** An edited General says "Default · Modified".
 
@@ -96,14 +91,13 @@ nothing is stored until **Save**.
 
 - **A rewrite keeps who speaks to whom.** Your own word for yourself and for the agent, who does
   what for whom, who receives each report and who promised what now survive a rewrite, under
-  every prompt. This matters most in languages where "I" and "you" are terms of address, such as
-  Vietnamese anh, chị and em: with the old prompts "Em sẽ trực giúp anh" could come back as
-  "Anh sẽ trực giúp em".
-- **A Vietnamese rewrite that still swaps anh/chị and em is refused.** If the model replaces
+  every prompt. This matters most in languages where "I" and "you" are terms of address: with
+  the old prompts, "I will cover for you" could come back as "you will cover for me".
+- **In a Vietnamese draft, a rewrite that still swaps the people is refused.** If the model replaces
   your word for yourself, turns round who does something for whom, or sends a report to someone
   your draft sends nothing to, PromptKit keeps your draft and says why in one line; press the
-  control again to retry. This check reads Vietnamese only and does not catch an instruction
-  turned into a promise ("em bảo" becoming "em sẽ bảo").
+  control again to retry. This check reads Vietnamese only, and it does not catch an instruction
+  turned into a promise.
 - **A rewrite stays in your draft's language**, or in the output language you chose. An answer
   clearly in another language is refused and your draft is kept. When PromptKit cannot tell the
   draft's language (a very short draft, or a language outside the bundled eight), it names none

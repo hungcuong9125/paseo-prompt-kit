@@ -9,22 +9,19 @@ import { validateRewriteOutput } from "../../server/rewrite-engine/output-valida
 import { enabledActions } from "../../shared/action-registry/enabled.js";
 import { summarizeActions } from "../../shared/action-registry/registry.js";
 import { TIMEOUT_MS, promptKitSettingsSchema, type PromptKitSettings } from "../../shared/settings.js";
-import { Toast, client, daemon, parts, theme, useComposers } from "./host.js";
+import { client, daemon, parts, theme, useComposers } from "./host.js";
 
 const DRAFT =
-  "Em sẽ trực giúp anh tới 5h chiều nhé, giờ anh phải ra ngoài nên giao lại cho em. mấy bạn còn đang chạy thì em nhắn, bảo các bạn ấy báo lại cho em. kiểm tra lại giúp anh 1 lượt nữa.";
-/** Two answers recorded from a model for this draft while 0.8.0 was being built; the second is from the old prompts. */
-const KEPT_ROLES =
-  "Em sẽ trực giúp anh tới 5h chiều nhé. Giờ anh phải ra ngoài nên giao lại cho em. Mấy bạn còn đang chạy thì em nhắn, bảo các bạn ấy báo lại cho em. Em kiểm tra lại giúp anh một lượt nữa.";
-const TURNED_ROLES =
-  "Anh sẽ trực giúp em tới 5h chiều nhé, giờ anh phải ra ngoài nên giao lại cho em. Với mấy bạn còn đang chạy, em nhắn bảo các bạn ấy báo lại cho em. Em kiểm tra lại giúp anh một lượt nữa nhé.";
+  "heading out for the afternoon so this one is yours. the export in src/billing/export.ts still drops the last row, find out why and fix it but dont change the column order. sam is still running the import tests, have him send the results to you not me. ill look at it when im back at 5";
+/** A real answer from qwen/qwen3.8-27b to this draft, recorded with the 0.8.0 prompts. */
+const ANSWER =
+  "I am heading out for the afternoon, so this is yours. The export in src/billing/export.ts still drops the last row; find out why and fix it, but do not change the column order. Sam is still running the import tests; have him send the results to you, not me. I will look at it when I am back at 5.";
 const OWN_GENERAL = {
   system: "Action: tidy up the draft.\n\nFix spelling and split long sentences. Keep my jokes. Never add a deadline.",
   task: "Tidy up the draft below. Output only the message.",
 };
 const MODELS = ["example-large", "example-small"];
 
-let recorded = KEPT_ROLES;
 daemon.answer = (name, input) => {
   switch (name) {
     case "prompt-kit.actions.list": {
@@ -44,7 +41,7 @@ daemon.answer = (name, input) => {
       return { limitMs: TIMEOUT_MS.runCapMs };
     case "prompt-kit.rewrite.watch": {
       const answerLanguage = resolveAnswerLanguage(null, DRAFT)?.id ?? null;
-      const checked = validateRewriteOutput({ originalPrompt: DRAFT, output: recorded, answerLanguage });
+      const checked = validateRewriteOutput({ originalPrompt: DRAFT, output: ANSWER, answerLanguage });
       return checked.ok
         ? { status: "ok", rewrittenPrompt: checked.text, durationMs: 4_000 }
         : { status: "error", error: checked.error };
@@ -68,13 +65,12 @@ function Settings() {
 }
 
 /** A running agent's Composer on a phone, with what the plugin puts above it. */
-function Composer({ caption, agentId, children }: { caption: string; agentId: string; children?: ReactNode }) {
+function Composer({ caption, agentId }: { caption: string; agentId: string }) {
   const Pills = parts.get("pills") as ComponentType<PluginComposerPillItemProps>;
   const props = { theme, host: HOST, layout: { compact: true, platform: "ios" }, workspaceId: "w", agentId };
   return (
     <div id={agentId} style={{ width: 390 }}>
       <div style={{ color: theme.colors.foregroundMuted, fontSize: 13, margin: "0 0 10px 4px" }}>{caption}</div>
-      {children}
       <div style={{ display: "flex", gap: 4, marginBottom: 8 }}>
         <Pills {...(props as unknown as PluginComposerPillItemProps)} />
       </div>
@@ -125,21 +121,6 @@ const SHOTS: Readonly<Record<string, Shot>> = {
     ),
     act: () => press('#after [data-pill="Rewrite"]'),
   },
-  "rewrite-refused": {
-    view: (
-      <div style={{ padding: 20 }}>
-        <Composer caption="The answer swapped anh and em: refused, draft kept" agentId="refused">
-          <div style={{ marginBottom: 10 }}>
-            <Toast />
-          </div>
-        </Composer>
-      </div>
-    ),
-    act: () => {
-      recorded = TURNED_ROLES;
-      return press('[data-pill="Rewrite"]');
-    },
-  },
   "reset-edited-general": {
     values: { actionOverrides: { general: OWN_GENERAL } },
     view: <Settings />,
@@ -185,7 +166,7 @@ async function show(name: string) {
   const shot = SHOTS[name];
   if (shot === undefined) throw new Error(`no picture named ${name}`);
   daemon.settings = promptKitSettingsSchema.parse(shot.values ?? {});
-  for (const agentId of ["before", "after", "refused"]) client.composers({ agentId })[0]?.setPrompt(DRAFT);
+  for (const agentId of ["before", "after"]) client.composers({ agentId })[0]?.setPrompt(DRAFT);
   contribute(client);
   createRoot(document.getElementById("root")!).render(shot.view);
   await settle();
