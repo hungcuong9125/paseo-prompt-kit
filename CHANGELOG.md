@@ -5,6 +5,36 @@
 This version changes the default prompt for everyone and fixes rewrites that turned people's
 roles round. It removes nothing.
 
+### In pictures
+
+These are the plugin's own screens, drawn by the code of this version on a page outside the Paseo
+app, with invented text. The app's frame around them is simplified: the edge of the mobile sheet
+and the place of the error message differ a little on a real phone. The two rewrites are answers
+recorded from a model while this version was made and replayed to the screen, not a live run.
+
+**Five prompts, each with its own switch.** Only General is on until you switch on another; here
+Review was just switched on and waits for **Save**.
+
+![The Actions list in Settings: General and Review are switched on; QA check, Hand over and Short and direct are off](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/0.8.0/prompt-switches.png)
+
+**A rewrite keeps the people.** Left, the draft; right, the text after pressing General.
+
+![The same Vietnamese message before and after General: em still keeps watch for anh, and the others still report to em](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/0.8.0/rewrite-keeps-roles.png)
+
+**A rewrite that swaps them is refused.** This answer, from the old prompts, began "Anh sẽ trực
+giúp em". The draft stays and one line says why.
+
+![A refused rewrite: the message reads "The rewrite turned round who does something for whom; your draft was kept." and the draft is still in the box](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/0.8.0/rewrite-refused.png)
+
+**Your own General is kept until you reset it.** An edited General says "Default · Modified".
+
+![The Prompts list with General marked Default · Modified and its editor open on a person's own instructions](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/0.8.0/reset-edited-general.png)
+
+At the end of that editor is **Reset to bundled default**. The first press asks you to confirm;
+nothing is stored until **Save**.
+
+![The end of the same editor: the last of the read-only core rules, then Reset to bundled default and Close editor](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/0.8.0/reset-to-default.png)
+
 ### The default prompt changed
 
 - **General no longer turns every draft into a work order.** Before, it restated the draft as an
@@ -80,8 +110,7 @@ roles round. It removes nothing.
 - If you already saved a prompt of your own under the id `review-work`, `qa-check`, `hand-over`
   or `short-direct`, neither it nor the new bundled prompt loads and Settings shows
   "Not loaded: <id>". Nothing is deleted: give your prompt another id and save to get both.
-- The interface is unchanged in this version, so the screenshots in the README still apply
-  apart from the longer Actions list.
+- The interface is unchanged in this version apart from the longer Actions list.
 
 ## 0.7.0 - 2026-10-09
 

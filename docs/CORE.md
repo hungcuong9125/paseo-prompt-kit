@@ -83,7 +83,7 @@ client/                          The app-side contribution
     read-settings.ts               Reads settings via host RPC for code outside the React tree.
     api-endpoints.ts               Endpoint presets + validateEndpoint.
     model-filter.ts                Pure: narrows model options for the Filter models row.
-    action-samples.ts              Sample packs the Custom actions editor starts from.
+    action-samples.ts              Sample packs that Add prompt starts from.
     custom-actions.ts              Pure: editor JSON → a stored pack (parse, id checks, switch bookkeeping).
     settings-saved.ts              In-client signal after a Save; pills re-read their enabled set on it.
     sections/                      One file per section, shown based on Transport/Model source
