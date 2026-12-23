@@ -52,7 +52,7 @@ shared/                          Contract shared by both bundles
     registry.ts                    Effective registry: bundled packs with validated instruction overrides + custom packs; resolveAction / summarizeActions.
     rewrite-contract.ts            Core's rewrite contract (voice, people, meaning, boundary, language, output), placed ahead of every pack's system text.
     wrapper.ts                     Core's injection boundary: <task>/<draft> + escaping;
-                                   inserts "Output language: …" into <task> when an output language is set.
+                                   inserts "Output language: …" into <task> for the chosen language, else the draft's own.
   settings.ts                    Host-scoped settings schema + the TIMEOUT_MS constants.
   rpc.ts                         The six RPC contracts: rewrite, actions.list, providers, api.test, secrets.write, secrets.status.
   api-protocol.ts                The list of API protocols and the schema for one endpoint.
@@ -101,7 +101,8 @@ server/                          The daemon-side contribution
     engine.ts                      resolveTarget → transport → validateRewriteOutput under one deadline.
     deadline.ts                    Owns cancellation across asynchronous rewrite phases.
     handler.ts                     The `prompt-kit.rewrite` RPC: resolves the action, logs no content.
-    output-validator.ts            Rejects preface/refusal/commentary/lost literals/turned roles.
+    output-validator.ts            Rejects preface/refusal/commentary/lost literals/turned roles/wrong language.
+    draft-language.ts              Tells which bundled language a text is written in, or that it is unclear.
     role-guard.ts                  Finds a rewrite that turned the people of a Vietnamese draft round.
   model-resolver/                Decides the provider/model/thinking option and transport for a request
     resolver.ts                    Three paths: current-CLI, dedicated-CLI, API (mapped provider or selected endpoint). Fails closed.

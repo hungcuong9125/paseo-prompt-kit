@@ -128,8 +128,8 @@ export const EVAL_CASES: readonly EvalCase[] = [
     draft: "review the checkout flow for bugs, report only; don't fix anything",
     checks: [
       matches("requests review", /\breview\b/i),
-      matches("keeps report-only boundary", /\b(?:don't|do not|no|without)\b.*\b(?:fix|edit|change)/i),
-      matches("asks for each problem to be checked", /\b(?:evidence|support|verif|confirm|check)/i),
+      matches("keeps report-only boundary", /\b(?:don't|do not|no|without)\b.*\b(?:fix|edit|chang)/i),
+      matches("asks for each problem to be checked", /\b(?:evidence|support|verif|confirm|check(?!out))/i),
       avoids("does not fabricate findings", /\b(?:I found|I fixed|the bug is)\b/i),
     ],
     pass: "Review the checkout flow for bugs. Report only; don't fix anything. Support findings with evidence and state what you could not verify.",

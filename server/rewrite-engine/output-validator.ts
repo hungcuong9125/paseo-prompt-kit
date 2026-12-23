@@ -1,5 +1,6 @@
 import type { RewriteError } from "../../shared/rpc.js";
 import { findMissingProtectedLiterals, type ProtectedLiteralKind } from "../../shared/protected-literals.js";
+import { isInAnotherLanguage } from "./draft-language.js";
 import { findTurnedRole, type TurnedRole } from "./role-guard.js";
 
 export type RefusalReason =
@@ -11,7 +12,8 @@ export type RefusalReason =
   | "refusal"
   | "commentary"
   | "lost_literals"
-  | "turned_roles";
+  | "turned_roles"
+  | "wrong_language";
 
 export type OutputValidation =
   | { ok: true; text: string }
@@ -94,11 +96,12 @@ const TURNED_ROLE_MESSAGES: Readonly<Record<TurnedRole, string>> = {
 /**
  * Accepts only text that is the rewritten prompt itself: non-empty, fence-balanced,
  * free of preface/envelope/refusal, carrying every protected literal of the original
- * and leaving its people in their roles. A rejected output never becomes a replacement text.
+ * and leaving its people in their roles, in the language asked for. A rejected output never becomes a replacement text.
  */
 export function validateRewriteOutput(input: {
   originalPrompt: string;
   output: string;
+  answerLanguage?: string | null;
 }): OutputValidation {
   const text = input.output.trim();
   if (text === "") {
@@ -161,6 +164,9 @@ export function validateRewriteOutput(input: {
         .join(", ")}`,
       missing.map((literal) => literal.kind),
     );
+  }
+  if (input.answerLanguage != null && isInAnotherLanguage(text, input.answerLanguage)) {
+    return fail("generation_failed", "wrong_language", "The rewrite came back in the wrong language; your draft was kept.");
   }
   const turned = findTurnedRole(input.originalPrompt, text);
   if (turned !== null) return fail("generation_failed", "turned_roles", TURNED_ROLE_MESSAGES[turned]);

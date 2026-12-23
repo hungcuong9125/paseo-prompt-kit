@@ -170,4 +170,5 @@ export const REWRITE_REQUEST = {
   systemPrompt: "SYSTEM",
   originalPrompt: "fix the bug",
   taskPrompt: "<draft>\nfix the bug\n</draft>",
+  answerLanguage: null,
 };

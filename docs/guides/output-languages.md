@@ -3,7 +3,8 @@
 Settings → **Rewrite engine → Output language** decides the language of the prompt after it's
 rewritten:
 
-- **Same as the prompt** (default): keeps the language you wrote in. Nothing extra is inserted.
+- **Same as the prompt** (default): keeps the language you wrote in. When Core can tell which
+  bundled language that is, it inserts that language's own `instruction`.
 - **English**, **Tiếng Việt**, **日本語**, **中文**, **한국어**, **Español**, **Français**,
   **Deutsch**: the prose is translated into that language; paths, commands, code, and model/tool
   names stay exactly as written (the validator still checks).
@@ -77,7 +78,8 @@ literal intact.
 ## How Core uses a language (for understanding, no edits needed)
 
 - `shared/language-registry/` loads the barrel and exposes `resolveLanguage(id)`: `source` ⇒
-  inserts nothing; a loaded id ⇒ its `instruction`; an unknown id ⇒ the rewrite is rejected
+  the draft's own language, found by `server/rewrite-engine/draft-language.ts`, or nothing when
+  unclear; a loaded id ⇒ its `instruction`; an unknown id ⇒ the rewrite is rejected
   (`invalid_selection`).
 - `shared/action-registry/wrapper.ts` inserts `Output language: <instruction>` **inside**
   `<task>`, never inside `<draft>`, so the draft can never forge it.

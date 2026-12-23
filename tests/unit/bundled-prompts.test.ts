@@ -99,3 +99,20 @@ describe("a saved edit of General", () => {
     expect((await sentMessages({ actionOverrides: {} }, draft)).system).toBe(`${REWRITE_CONTRACT}\n\n${bundled.systemPrompt}`);
   });
 });
+
+describe("the language a rewrite is asked for", () => {
+  // Fails if the draft's own language stops being named to the model, whatever examples the rules carry.
+  it.each([
+    ["en", "review the checkout flow for bugs, report only; don't fix anything"],
+    ["ja", "注文一覧にページネーションを追加して、don't change DB schema"],
+  ])("is the draft's own, named: %s", async (id, draft) => {
+    const { task } = await sentMessages({ actionEnabled: { "review-work": true } }, draft, "review-work");
+    expect(task).toContain(`Output language: ${resolveLanguage(id)!.instruction}`);
+  });
+
+  it("is the chosen one when a person chose one", async () => {
+    const { task } = await sentMessages({ outputLanguage: "ko" }, "review the checkout flow for bugs");
+    expect(task).toContain(`Output language: ${resolveLanguage("ko")!.instruction}`);
+    expect(task).not.toContain(resolveLanguage("en")!.instruction);
+  });
+});

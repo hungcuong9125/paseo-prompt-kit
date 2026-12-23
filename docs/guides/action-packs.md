@@ -82,10 +82,12 @@ The array's order is the menu's order and Settings' order.
   an English draft on a live model: each can pull the other into the wrong language.
 - Wraps `task` and the author's draft in `<task>` / `<draft>` and escapes fake delimiter
   characters.
-- Inserts an `Output language: …` line into `<task>` when the user picks an output language
+- Inserts an `Output language: …` line into `<task>` for the output language the user picks, else
+  for the draft's own language when it is clear
   (see [output-languages.md](output-languages.md)).
 - Checks protected literals (paths, URLs, commands, code, model/tool names) — losing a literal
   rejects the rewrite, regardless of what the pack says.
+- Refuses a rewrite that is clearly in another language than the one asked for.
 - Refuses a Vietnamese rewrite that turns anh/chị and em round (`server/rewrite-engine/role-guard.ts`).
 - Rejects an answer that has a preface, a refusal, commentary, or wraps the whole reply in a
   code fence.

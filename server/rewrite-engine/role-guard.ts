@@ -9,7 +9,9 @@ const word = (alternatives: string): string => `(?<![\\p{L}\\p{N}])(?:${alternat
 const KIN = word("anh|chị|em");
 /** One to four words of a clause, none of them a term of address. */
 const BETWEEN = `(?:(?!${KIN})[\\p{L}\\p{N}]+\\s+)`;
-const FAVOUR = new RegExp(`(${KIN})\\s+${BETWEEN}{1,4}(?:giúp|thay|hộ)\\s+(?:cho\\s+)?(${KIN})`, "giu");
+const FAVOUR = new RegExp(`(${KIN})\\s+(${BETWEEN}{1,4})(?:giúp|thay|hộ)\\s+(?:cho\\s+)?(${KIN})`, "giu");
+/** Words around a verb that do not say what is done. */
+const HELPER_WORDS = new Set("sẽ đã đang vẫn cũng hãy cứ phải cần nhớ lại tiếp luôn".split(" "));
 const REPORT = new RegExp(`${word("báo")}\\s+${BETWEEN}{0,4}?(?:cho|với)\\s+(${KIN})`, "giu");
 /** Any way a draft may already send something to a person. */
 const SENT = new RegExp(`${word("báo|gửi|nhắn|gọi|hỏi|đưa|nói|trả lời|xác nhận")}\\s+${BETWEEN}{0,6}(${KIN})`, "giu");
@@ -26,11 +28,27 @@ function addressOnly(text: string): string {
     .replace(new RegExp(`${word("các|mấy|những|hai|bọn")}\\s+${KIN}`, "giu"), "họ");
 }
 
-function favours(text: string): Set<string> {
-  return new Set([...text.matchAll(FAVOUR)].map((found) => `${found[1]}>${found[2]}`.toLowerCase()));
+interface Favour {
+  readonly doer: string;
+  readonly receiver: string;
+  readonly deed: ReadonlySet<string>;
 }
 
-function receivers(text: string, pattern: RegExp): Set<string> {
+function favours(text: string): Favour[] {
+  return [...text.matchAll(FAVOUR)].map((found) => ({
+    doer: found[1]!.toLowerCase(),
+    receiver: found[3]!.toLowerCase(),
+    deed: new Set(found[2]!.toLowerCase().split(/\s+/).filter((part) => part !== "" && !HELPER_WORDS.has(part))),
+  }));
+}
+
+/** One deed names the other, whole ("trực" and "trực tiếp"); a shared verb alone is not enough. */
+function sameDeed(a: Favour, b: Favour): boolean {
+  const [small, large] = a.deed.size <= b.deed.size ? [a.deed, b.deed] : [b.deed, a.deed];
+  return small.size > 0 && [...small].every((part) => large.has(part));
+}
+
+function people(text: string, pattern: RegExp): Set<string> {
   return new Set([...text.matchAll(pattern)].map((found) => found[1]!.toLowerCase()));
 }
 
@@ -38,20 +56,23 @@ function receivers(text: string, pattern: RegExp): Set<string> {
 export function findTurnedRole(draft: string, output: string): TurnedRole | null {
   const before = addressOnly(draft);
   const after = addressOnly(output);
-  const terms = receivers(before, new RegExp(`(${KIN})`, "giu"));
+  const terms = people(before, new RegExp(`(${KIN})`, "giu"));
   if (!terms.has("em") || terms.size < 2) return null;
 
   if (!ANY_AUTHOR_WORD.test(before) && OTHER_AUTHOR_WORD.test(after)) return "author_word";
 
-  const favoursBefore = favours(before);
-  for (const favour of favours(after)) {
-    const [doer, receiver] = favour.split(">");
-    if (doer !== receiver && !favoursBefore.has(favour) && favoursBefore.has(`${receiver}>${doer}`)) return "favour";
+  const asked = favours(before);
+  for (const now of favours(after)) {
+    if (now.doer === now.receiver) continue;
+    const same = asked.filter((then) => sameDeed(then, now));
+    const turned = same.some((then) => then.doer === now.receiver && then.receiver === now.doer);
+    if (turned && !same.some((then) => then.doer === now.doer && then.receiver === now.receiver)) return "favour";
   }
 
-  if (receivers(before, REPORT).size > 0) {
-    const sentBefore = receivers(before, SENT);
-    for (const receiver of receivers(after, REPORT)) if (!sentBefore.has(receiver)) return "report";
-  }
+  // A report added for someone else may be fair; one taken from its receiver is not.
+  const sentBefore = people(before, SENT);
+  const sentAfter = people(after, SENT);
+  const moved = [...people(before, REPORT)].some((receiver) => !sentAfter.has(receiver));
+  if (moved && [...people(after, REPORT)].some((receiver) => !sentBefore.has(receiver))) return "report";
   return null;
 }
