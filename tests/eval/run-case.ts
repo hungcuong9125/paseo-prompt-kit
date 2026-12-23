@@ -3,7 +3,7 @@ import { resolveAction } from "../../shared/action-registry/registry.js";
 import { resolveLanguage } from "../../shared/language-registry/registry.js";
 import { buildTaskPrompt } from "../../shared/action-registry/wrapper.js";
 import { validateRewriteOutput } from "../../server/rewrite-engine/output-validator.js";
-import { draftLanguage } from "../../server/rewrite-engine/draft-language.js";
+import { resolveAnswerLanguage } from "../../server/rewrite-engine/answer-language.js";
 import { runRewrite } from "../../server/rewrite-engine/engine.js";
 import { createRewriteHarness, settings } from "../server/harness.js";
 import { SAMPLE_PACKS } from "./cases.js";
@@ -14,7 +14,7 @@ export function failures(evalCase: EvalCase, output: string): string[] {
   const validated = validateRewriteOutput({
     originalPrompt: evalCase.draft,
     output,
-    answerLanguage: evalCase.outputLanguage ?? draftLanguage(evalCase.draft)?.id ?? null,
+    answerLanguage: evalCase.outputLanguage ?? resolveAnswerLanguage(null, evalCase.draft)?.id ?? null,
   });
   const failed = validated.ok ? [] : [`validator: ${validated.error.message}`];
   for (const check of [...SHARED_CHECKS, ...evalCase.checks]) {
@@ -33,7 +33,7 @@ export async function rewriteLive(
   if (action === null) throw new Error(`eval case ${evalCase.id} names an unknown action`);
   const language = evalCase.outputLanguage === undefined ? null : resolveLanguage(evalCase.outputLanguage);
   if (language === undefined) throw new Error(`eval case ${evalCase.id} names an unknown output language`);
-  const answerLanguage = language ?? draftLanguage(evalCase.draft);
+  const answerLanguage = resolveAnswerLanguage(language, evalCase.draft);
   const output = await runRewrite(
     createRewriteHarness({}).paseo,
     {

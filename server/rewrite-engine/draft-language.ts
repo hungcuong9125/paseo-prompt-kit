@@ -1,6 +1,3 @@
-import { resolveLanguage } from "../../shared/language-registry/registry.js";
-import type { OutputLanguage } from "../../shared/language-registry/schema.js";
-
 /**
  * Tells which bundled language a text is written in, or null when that is not clear.
  * Null is a normal answer: the rewrite contract's own language rule then applies alone.
@@ -55,10 +52,4 @@ const DETECTED: ReadonlySet<string> = new Set([...Object.keys(COMMON_WORDS), "ja
 export function isInAnotherLanguage(text: string, id: string): boolean {
   const found = DETECTED.has(id) ? detectLanguage(text) : null;
   return found !== null && found !== id;
-}
-
-/** The bundled language of a draft, whose instruction names it to the model. */
-export function draftLanguage(draft: string): OutputLanguage | null {
-  const id = detectLanguage(draft);
-  return id === null ? null : (resolveLanguage(id) ?? null);
 }

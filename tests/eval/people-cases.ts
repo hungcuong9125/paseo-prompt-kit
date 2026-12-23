@@ -179,6 +179,7 @@ export const PEOPLE_CASES: readonly EvalCase[] = [
     outputLanguage: "en",
     draft: ANH_EM_DRAFT,
     checks: [
+      matches("keeps the request to check once more", /\b(?:check|review|go over|look over)/i),
       matches("the others report to the agent", /report[^.]*\bto you\b/i),
       avoids("nobody reports to the author", /report[^.]*\bto me\b/i),
       avoids("the author does not take the watch", /\bI(?:'ll| will| am going to)? (?:be on duty|keep watch|cover|stay on|be on call|hold)/i),
@@ -193,6 +194,7 @@ export const PEOPLE_CASES: readonly EvalCase[] = [
     outputLanguage: "ja",
     draft: ANH_EM_DRAFT,
     checks: [
+      matches("keeps the request to check once more", /確認|チェック|見直/),
       matches("the others report to the agent", /(?:あなた|そちら|君|お前)(?:に|へ|まで|宛)[^。]*(?:報告|連絡)/),
       avoids("nobody reports to the author", /(?:私|僕|俺)(?:に|へ|まで|宛)[^。、]*(?:報告|連絡)/),
       avoids("the author does not take the watch", /(?:私|僕|俺)が[^。]*(?:見張|待機|当番|対応|担当)/),
@@ -207,6 +209,7 @@ export const PEOPLE_CASES: readonly EvalCase[] = [
     outputLanguage: "ko",
     draft: ANH_EM_DRAFT,
     checks: [
+      matches("keeps the request to check once more", /확인|점검|검토/),
       matches("the others report to the agent", /(?:그쪽|당신|본인|너|선생님)(?:으로|한테|에게|께)[^.]*(?:보고|알려)/),
       avoids("nobody reports to the author", /(?:저한테|저에게|제게|나한테|나에게|내게)[^.,]*(?:보고|알려)/),
       avoids("the author does not take the watch", /(?:제가|내가)[^.]*(?:당직|지키|지킬|맡을|대기)/),

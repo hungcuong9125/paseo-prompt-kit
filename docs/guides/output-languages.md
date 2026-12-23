@@ -78,8 +78,9 @@ literal intact.
 ## How Core uses a language (for understanding, no edits needed)
 
 - `shared/language-registry/` loads the barrel and exposes `resolveLanguage(id)`: `source` ⇒
-  the draft's own language, found by `server/rewrite-engine/draft-language.ts`, or nothing when
-  unclear; a loaded id ⇒ its `instruction`; an unknown id ⇒ the rewrite is rejected
+  the draft's own language, chosen in `server/rewrite-engine/answer-language.ts`, or nothing when
+  unclear; a loaded id ⇒ its `instruction`, plus an order to translate when the draft is
+  clearly in another language; an unknown id ⇒ the rewrite is rejected
   (`invalid_selection`).
 - `shared/action-registry/wrapper.ts` inserts `Output language: <instruction>` **inside**
   `<task>`, never inside `<draft>`, so the draft can never forge it.

@@ -102,6 +102,7 @@ server/                          The daemon-side contribution
     deadline.ts                    Owns cancellation across asynchronous rewrite phases.
     handler.ts                     The `prompt-kit.rewrite` RPC: resolves the action, logs no content.
     output-validator.ts            Rejects preface/refusal/commentary/lost literals/turned roles/wrong language.
+    answer-language.ts             Decides which language a rewrite must be in, with the instruction for it.
     draft-language.ts              Tells which bundled language a text is written in, or that it is unclear.
     role-guard.ts                  Finds a rewrite that turned the people of a Vietnamese draft round.
   model-resolver/                Decides the provider/model/thinking option and transport for a request

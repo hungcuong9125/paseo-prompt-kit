@@ -8,7 +8,7 @@ import type { RewriteInput, RewriteOutput } from "../../shared/rpc.js";
 import type { CodexSessions } from "../transports/cli/codex-sessions.js";
 import type { CliSpawner } from "../transports/cli/process.js";
 import { createTrace, pluginLog } from "../log.js";
-import { draftLanguage } from "./draft-language.js";
+import { resolveAnswerLanguage } from "./answer-language.js";
 import { runRewrite } from "./engine.js";
 
 export interface RewriteHandlerDependencies {
@@ -67,7 +67,7 @@ export function createRewriteHandler(dependencies: RewriteHandlerDependencies = 
       };
     }
 
-    const answerLanguage = language ?? draftLanguage(input.originalPrompt);
+    const answerLanguage = resolveAnswerLanguage(language, input.originalPrompt);
     const startedAt = Date.now();
     const trace = createTrace(input.settings.debugLog, randomUUID().slice(0, 8));
     trace("rewrite start", {
