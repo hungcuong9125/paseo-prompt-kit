@@ -111,7 +111,7 @@ describe("pill shape follows a settings save", () => {
     await flush();
     expect((button(fake.live()[0]!).behavior as { kind: string }).kind).toBe("action");
 
-    const customs = ACTION_SAMPLES.filter((entry) => ["plan-first", "review"].includes(entry.key)).map((entry) => entry.pack);
+    const customs = ACTION_SAMPLES.filter((entry) => ["plan-first", "debug"].includes(entry.key)).map((entry) => entry.pack);
     values = promptKitSettingsSchema.parse({ customActions: customs });
     announceSettingsSaved();
     await flush();

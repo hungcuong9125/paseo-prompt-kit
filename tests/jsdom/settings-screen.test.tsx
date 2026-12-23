@@ -33,7 +33,7 @@ vi.mock("@getpaseo/plugin/client", () => ({
 import { PromptKitSettingsScreen } from "../../client/settings/settings-screen.js";
 import { ACTION_SAMPLES } from "../../client/settings/action-samples.js";
 import { MAX_ENABLED_ACTIONS } from "../../client/actions/enabled.js";
-import { summarizeActions } from "../../shared/action-registry/registry.js";
+import { listActions, summarizeActions } from "../../shared/action-registry/registry.js";
 import type { ActionPack, ActionOverrides } from "../../shared/action-registry/schema.js";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
 
@@ -877,6 +877,21 @@ describe("editable default prompts", () => {
     expect(holder.save.mock.calls[0]?.[0]).toMatchObject({ actionOverrides: {}, apiEndpoints: [GEMINI], outputLanguage: "vi" });
   });
 
+  // Fails if an update hides or replaces a saved edit, or if one reset does not bring the bundled text back.
+  it("shows a saved edit as Modified with its own text, and one reset returns the bundled text", async () => {
+    holder.state = readyState({ actionOverrides: { general: { system: "My own rules", task: "Rewrite" } } });
+    const view = await render(true);
+    const row = view.querySelector('section[data-title="Prompts"] [data-row="General"]')!;
+    expect(row.textContent).toContain("Default · Modified");
+    const field = () => view.querySelector<HTMLTextAreaElement>('[data-testid="prompt-kit-default-system"]')!;
+    await pressAction(view, "General");
+    expect(field().value).toBe("My own rules");
+    await press(view, "prompt-kit-default-reset"); await press(view, "prompt-kit-default-reset");
+    await pressAction(view, "General");
+    expect(row.textContent).toContain("Default · Bundled instructions");
+    expect(field().value).toBe(listActions()[0]!.systemPrompt);
+  });
+
   it("retains instructions after a failed revision save", async () => {
     holder.state = readyState({}); holder.save.mockResolvedValue(false);
     const view = await render(true); await pressAction(view, "General"); await editRules(view, "Keep my changes");
@@ -886,10 +901,18 @@ describe("editable default prompts", () => {
 });
 
 describe("custom actions", () => {
-  // Fails if the lone bundled action shows a switch that could hide the pill by accident.
-  it("shows the only action as always on", async () => {
+  // Fails if a bundled prompt has no switch, or one besides General starts on.
+  it("offers every bundled prompt with a switch, General alone on", async () => {
     holder.state = readyState({});
     const view = await render(true);
+    const switches = listActions().map((action) => [action.id, view.querySelector<HTMLInputElement>(`input[data-label="${action.title}"]`)?.checked]);
+    expect(switches).toEqual(listActions().map((action) => [action.id, action.id === "general"]));
+  });
+
+  // Fails if a lone action shows a switch that could hide the pill by accident.
+  it("shows the only action as always on", async () => {
+    holder.state = readyState({});
+    const view = await render();
     expect(view.querySelector('input[data-label="General"]')).toBeNull();
     expect(view.textContent).toContain("Always on · ");
   });
@@ -920,7 +943,7 @@ describe("custom actions", () => {
     expect(section.querySelectorAll('[data-card]')).toHaveLength(1);
     const card = section.querySelector('[data-card]')!;
     expect(Array.from(card.querySelectorAll('[data-row]')).map((row) => row.getAttribute('data-row')))
-      .toEqual(hasCustom ? ["General", "Custom 1", "Add prompt"] : ["General", "Add prompt"]);
+      .toEqual([...listActions().map((action) => action.title), ...(hasCustom ? ["Custom 1"] : []), "Add prompt"]);
     await pressAction(view, "Add prompt");
     expect(section.querySelector('[data-testid="prompt-kit-custom-json"]')).not.toBeNull();
   });

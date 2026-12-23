@@ -18,6 +18,8 @@ export interface RewriteRequest {
   /** The user's own prompt; protected-literal validation runs against this, not the wrapper. */
   originalPrompt: string;
   taskPrompt: string;
+  /** The language the answer must be in: the chosen one, else the draft's own; null when that is unclear. */
+  answerLanguage: string | null;
 }
 
 export interface RewriteDependencies {
@@ -113,6 +115,7 @@ export async function runRewrite(
   const validated = validateRewriteOutput({
     originalPrompt: request.originalPrompt,
     output: generated.text,
+    answerLanguage: request.answerLanguage,
   });
   if (!validated.ok) {
     trace("output refused", () => ({
