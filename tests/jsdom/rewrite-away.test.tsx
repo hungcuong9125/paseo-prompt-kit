@@ -84,6 +84,22 @@ describe("when the app is closed", () => {
     expect(app.pills()).toEqual(["Undo", "Read"]);
   });
 
+  it.each([
+    ["added to", `${DRAFT} and keep it small`],
+    ["added to at length", `${DRAFT}. ${"Explain every step you take and why. ".repeat(4)}`],
+  ])("goes on with a rewrite whose text was %s, when Paseo opens the Composer empty and then loads it", async (_how, text) => {
+    await rewriteDraft();
+    await app.type(text);
+    await app.open("agent-2");
+    await app.type("", "agent-1");
+    await app.open("agent-1");
+    await app.type(text);
+    expect(app.modelCalls[0]!.aborted).toBe(false);
+    await app.answer(REWRITE);
+    expect(app.text()).toBe(text);
+    expect(app.pills()).toEqual(["Rewrite ready"]);
+  });
+
   it("goes on waiting for the one that still runs", async () => {
     await rewriteDraft();
     await app.settle(3_000);
@@ -194,6 +210,23 @@ describe("what is kept on the device", () => {
     expect(app.pills()).toEqual(["Rewrite"]);
   });
 
+  it("can be cleared only once it is read", async () => {
+    await rewriteShort(1, 1);
+    await app.kill();
+    deviceStorage.stall(true);
+    await app.reopen();
+    await app.openSettingsPage();
+    const clear = () => app.row(/^Kept prompts/)!.querySelector("button")!;
+    expect(clear().disabled).toBe(true);
+    await act(async () => deviceStorage.stall(false));
+    await app.settle(100);
+    expect(clear().disabled).toBe(false);
+    await act(async () => clear().click());
+    await app.settle(100);
+    await app.open("agent-1");
+    expect(app.pills()).toEqual(["Rewrite"]);
+  });
+
   it("goes for every Paseo host this app connects to", async () => {
     await app.kill();
     const elsewhere = await openPaseo({ host: "host-2" });
@@ -228,6 +261,47 @@ describe("what is kept on the device", () => {
   });
 });
 
+describe.each([["a phone", false], ["a desktop", true]] as const)("a rewrite that ends while another screen is open, on %s", (_device, desktop) => {
+  beforeEach(async () => {
+    await app.quit();
+    app = await openPaseo({ desktop });
+    await rewriteDraft();
+    await app.open("agent-2");
+  });
+
+  it("is told there, once", async () => {
+    await app.answer(REWRITE);
+    expect(app.toasts()).toEqual(["Rewrite ready. It waits where you started it."]);
+    await app.settle(10_000);
+    await app.open("agent-1");
+    await app.settle(1_000);
+    expect(app.pills()).toEqual(["Undo", "Read"]);
+    expect([...app.toasts(), ...app.notices()]).toHaveLength(1);
+  });
+
+  it("is told there with its reason when it failed, once", async () => {
+    app.modelCalls[0]!.refuse(429);
+    await app.settle(10_000);
+    expect(app.toasts()).toEqual([expect.stringContaining("429")]);
+    await app.open("agent-1");
+    await app.settle(1_000);
+    expect(app.pills()).toEqual(["Couldn't rewrite", "Try again"]);
+    expect([...app.toasts(), ...app.notices()]).toHaveLength(1);
+  });
+
+  it("is told by a notice when the app itself is not looked at", async () => {
+    if (desktop) app.coverWindow();
+    else app.lookAway();
+    await app.answer(REWRITE);
+    await app.settle(10_000);
+    expect(app.notices()).toMatchObject([READY]);
+    app.lookAgain();
+    await app.open("agent-1");
+    await app.settle(1_000);
+    expect(app.toasts()).toEqual([]);
+  });
+});
+
 describe("a notice that a rewrite has ended", () => {
   it("comes when the phone went away, and opens the agent", async () => {
     await rewriteDraft();
@@ -250,6 +324,20 @@ describe("a notice that a rewrite has ended", () => {
     expect(app.notices()).toHaveLength(1);
   });
 
+  it("comes when the desktop's window is behind another one, and nothing repeats it later", async () => {
+    await app.quit();
+    app = await openPaseo({ desktop: true });
+    await rewriteDraft();
+    app.coverWindow();
+    await app.answer(REWRITE);
+    await app.settle(10_000);
+    expect(app.notices()).toMatchObject([READY]);
+    app.lookAgain();
+    await app.settle(1_000);
+    expect(app.pills()).toEqual(["Undo", "Read"]);
+    expect(app.toasts()).toEqual([]);
+  });
+
   it("says when there is something to try again", async () => {
     await rewriteDraft();
     app.lookAway();
@@ -261,6 +349,7 @@ describe("a notice that a rewrite has ended", () => {
   it("does not come to someone who sees it land, or who stopped it", async () => {
     await rewriteDraft();
     await app.answer(REWRITE);
+    expect(app.toasts()).toEqual(["Rewritten"]);
     await app.press("Undo");
     await app.press("Rewrite");
     await app.settle(2_000);

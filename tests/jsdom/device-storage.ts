@@ -8,9 +8,13 @@ interface Definition {
 const documents = new Map<string, { revision: number; json: string }>();
 const listeners = new Set<() => void>();
 
+let slow = false;
+
 /** What Paseo keeps on this phone for the plugin; it outlives the app. */
 export const deviceStorage = {
-  clear: () => documents.clear(),
+  clear: () => { documents.clear(); slow = false; },
+  /** Reading it takes from now on until it is told otherwise. */
+  stall: (stalled: boolean) => { slow = stalled; for (const listener of [...listeners]) listener(); },
   text: () => [...documents.values()].map(({ json }) => json).join("\n"),
 };
 
@@ -29,8 +33,12 @@ export function useDeviceSettings({ id, schema }: Definition) {
     },
     () => documents.get(id),
   );
+  const stalled = useSyncExternalStore((listener) => {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  }, () => slow);
   return useMemo(() => {
-    if (!read) return { status: "loading" };
+    if (!read || stalled) return { status: "loading" };
     return {
       status: "ready",
       revision: String(document?.revision ?? 0),
@@ -44,5 +52,5 @@ export function useDeviceSettings({ id, schema }: Definition) {
         return true;
       },
     };
-  }, [read, document]);
+  }, [read, stalled, document]);
 }

@@ -38,6 +38,8 @@ function Frozen({ freeze, children }: { freeze: boolean; children: ReactNode }):
 export async function openPaseo(options: DaemonOptions & { desktop?: boolean; host?: string } = {}) {
   toastCalls.length = 0;
   appState.currentState = "active";
+  let windowInFront = true;
+  document.hasFocus = () => windowInFront;
   const daemon = startDaemon(options);
   const compact = options.desktop !== true;
   const shared = {
@@ -285,6 +287,9 @@ export async function openPaseo(options: DaemonOptions & { desktop?: boolean; ho
     notices: () => daemon.notices,
     /** Nobody looks at the app now, though it may still run. */
     lookAway() { appState.currentState = "background"; },
+    /** The desktop's window stays open, behind another one. */
+    coverWindow() { windowInFront = false; },
+    lookAgain() { appState.currentState = "active"; windowInFront = true; },
     async saveSettings(values: Record<string, unknown> = {}) {
       daemon.changeSettings(daemon.ready(values));
       await settle();

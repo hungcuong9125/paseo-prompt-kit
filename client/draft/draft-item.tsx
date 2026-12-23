@@ -9,7 +9,7 @@ import { useMemory } from "../rewrite/memory.js";
 import type { Seat } from "../rewrite/rewrites.js";
 import { seconds, useWait, type Wait } from "../rewrite/timing.js";
 import { useClearedJob } from "../rewrite/use-cleared-job.js";
-import { useEndingToast } from "../rewrite/use-ending-toast.js";
+import { useOnScreen } from "../rewrite/use-on-screen.js";
 import { stateIcons } from "../state-icons.js";
 import { movedOn, type DraftContext } from "./draft-seats.js";
 import { DraftRow } from "./draft-row.js";
@@ -77,26 +77,6 @@ function useDraftSeat({ rewrites, memory, seats }: PromptKitClient, context: Dra
   return held ?? seats.find(context, prompt) ?? unused;
 }
 
-/** Says that a rewrite ended after its Composer went away, where no pill can. */
-function useEndingElsewhere({ rewrites, onScreen }: PromptKitClient, seatId: string): void {
-  const toast = useToast();
-  useLayoutEffect(() => {
-    const leave = onScreen.enter(seatId);
-    return () => {
-      leave();
-      if (rewrites.get(seatId)?.phase !== "running") return;
-      const forget = rewrites.subscribe(() => {
-        const job = rewrites.get(seatId);
-        if (job?.phase === "running" && !onScreen.has(seatId)) return;
-        forget();
-        if (onScreen.has(seatId)) return;
-        if (job?.phase === "ready") toast.show("Rewrite ready. It waits where you started it.", { durationMs: 5_000 });
-        if (job?.phase === "failed") toast.error("The rewrite didn't work. Your text is unchanged.");
-      });
-    };
-  }, [seatId]);
-}
-
 /** The entry for a prompt that has no agent yet, among the Composer's own controls. */
 export function createDraftItem(client: PromptKitClient) {
   const { rewrites, choices, habits, memory, seats } = client;
@@ -118,8 +98,7 @@ export function createDraftItem(client: PromptKitClient) {
 
     // A hidden desktop tab keeps its effects but not its layout effects, and its input would miss the text.
     useLayoutEffect(() => rewrites.attach(seatId, composer), [seatId, composer]);
-    useEndingToast(client, seatId, kept);
-    useEndingElsewhere(client, seatId);
+    useOnScreen(client, seatId);
 
     const actions = enabledActions(client);
     if (offered.status === "ready" && actions.length === 0 && job === null) return null;

@@ -16,7 +16,9 @@ import {
   finish,
   put,
   stop,
+  type FailedJob,
   type Job,
+  type ReadyJob,
   type RunningJob,
   type Version,
 } from "./job.js";
@@ -43,8 +45,8 @@ export interface Seat {
 }
 
 export interface RewritesOptions {
-  /** Whether nobody is looking at the app now. */
-  isAway(): boolean;
+  /** Tells the person how it ended; false when nobody in front of this app could be told. */
+  tell(seatId: string, job: ReadyJob | FailedJob): boolean;
   /** A rewrite was done after `waitedMs`. */
   onRewritten(waitedMs: number): void;
 }
@@ -81,7 +83,7 @@ function newJobId(): string {
   return `${Date.now().toString(36)}-${random()}${random()}`;
 }
 
-export function createRewrites(client: Host, { isAway, onRewritten }: RewritesOptions): Rewrites {
+export function createRewrites(client: Host, { tell, onRewritten }: RewritesOptions): Rewrites {
   /** Least recently changed first. */
   const jobs = new Map<string, Job>();
   const touched = new Set<string>();
@@ -120,22 +122,27 @@ export function createRewrites(client: Host, { isAway, onRewritten }: RewritesOp
     return attached(seatId) ?? client.composers({ agentId: seatId })[0] ?? null;
   }
 
+  /** Puts a rewrite into its Composer where that is possible and overwrites nothing. */
+  function land(seatId: string, job: RunningJob, rewrite: string): ReadyJob {
+    const composer = composerOf(seatId);
+    const done = finish(job, rewrite, composer?.prompt ?? null);
+    if (done.placed === "none") return done;
+    try {
+      composer?.setPrompt(done.rewrite);
+      return done;
+    } catch {
+      return { ...done, placed: "none", why: "away" };
+    }
+  }
+
   function receive(seatId: string, id: string, outcome: RewriteOutcome): void {
     follows.delete(id);
     const job = running(seatId, id);
     if (job === null) return;
-    if (!isAway()) void client.rpc(rewriteSeenRpc, { jobId: id }).catch(() => {});
-    if (outcome.status === "error") return change(seatId, fail(job, outcome.error));
-    onRewritten(outcome.durationMs);
-    const composer = composerOf(seatId);
-    const done = finish(job, outcome.rewrittenPrompt, composer?.prompt ?? null);
-    if (done.placed === "none") return change(seatId, done);
-    try {
-      composer?.setPrompt(done.rewrite);
-      change(seatId, done);
-    } catch {
-      change(seatId, { ...done, placed: "none", why: "away" });
-    }
+    if (outcome.status === "ok") onRewritten(outcome.durationMs);
+    const ended = outcome.status === "ok" ? land(seatId, job, outcome.rewrittenPrompt) : fail(job, outcome.error);
+    change(seatId, ended);
+    if (tell(seatId, ended)) void client.rpc(rewriteSeenRpc, { jobId: id }).catch(() => {});
   }
 
   /** `starting` is the start call, null for a job an earlier run of the app started. */

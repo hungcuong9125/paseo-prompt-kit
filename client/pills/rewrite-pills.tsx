@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore, type ComponentType } from "react";
+import { useEffect, useMemo, useSyncExternalStore, type ComponentType } from "react";
 import {
   useComposers,
   type PluginComposerPillItemProps,
@@ -13,7 +13,7 @@ import { asItStands } from "../rewrite/job.js";
 import type { Seat } from "../rewrite/rewrites.js";
 import { seconds, useWait, type Wait } from "../rewrite/timing.js";
 import { useClearedJob } from "../rewrite/use-cleared-job.js";
-import { useEndingToast } from "../rewrite/use-ending-toast.js";
+import { useOnScreen } from "../rewrite/use-on-screen.js";
 import { useStop } from "../rewrite/use-stop.js";
 import { stateIcons } from "../state-icons.js";
 
@@ -52,7 +52,7 @@ function panelsFor(client: PromptKitClient, seat: Seat, agentId: string): Record
 
 /** The pills above one agent's Composer: what is going on, then what to do about it. */
 export function createRewritePills(client: PromptKitClient) {
-  const { rewrites, choices, habits, memory, onScreen } = client;
+  const { rewrites, choices, habits, memory } = client;
   return function RewritePills({ agentId, workspaceId, theme, host, openPopover }: PluginComposerPillItemProps) {
     const kept = useSyncExternalStore(rewrites.subscribe, () => rewrites.get(agentId));
     const offered = useSyncExternalStore(choices.subscribe, choices.get);
@@ -65,9 +65,8 @@ export function createRewritePills(client: PromptKitClient) {
     const wait = useWait(job?.phase === "running" ? job : null, habits.usualMs());
     const stop = useStop(client, agentId);
     useMemory(memory, host.id);
-    useEndingToast(client, agentId, kept);
+    useOnScreen(client, agentId);
     useClearedJob(rewrites, agentId, prompt);
-    useLayoutEffect(() => onScreen.enter(agentId), [agentId]);
     // It came while this Composer could not be written to; the person changed nothing since.
     const lands = job?.phase === "ready" && job.why === "away" && job.original === prompt;
     useEffect(() => {

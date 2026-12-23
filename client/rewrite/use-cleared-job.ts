@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { belongsTo } from "./job.js";
+import { grewFrom } from "./likeness.js";
 import type { Rewrites } from "./rewrites.js";
 
 /**
@@ -20,7 +21,7 @@ export function useClearedJob(rewrites: Rewrites, seatId: string | null, prompt:
       return;
     }
     const job = rewrites.get(seatId);
-    if (openedEmpty.current && job !== null && !belongsTo(job, prompt)) rewrites.cleared(seatId);
+    if (openedEmpty.current && job !== null && !belongsTo(job, prompt) && !grewFrom(job, prompt)) rewrites.cleared(seatId);
     openedEmpty.current = false;
   }, [rewrites, seatId, prompt]);
 }

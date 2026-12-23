@@ -17,6 +17,12 @@ export function failureTitle({ error, limitMs }: FailedJob): string {
   return limitMs === null ? "No answer in time" : `No answer after ${seconds(limitMs)} seconds`;
 }
 
+/** For someone who sees no panel: that nothing was lost, and why there is no rewrite. */
+export function failureToast(job: FailedJob): string {
+  if (job.error.code === "timeout") return `${failureTitle(job)}. Your text is unchanged.`;
+  return `Your text is unchanged. ${job.error.message}`;
+}
+
 export interface Wait {
   readonly waitedMs: number;
   /** Too soon to show numbers. */

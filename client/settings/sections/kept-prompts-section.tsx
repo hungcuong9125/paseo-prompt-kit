@@ -15,7 +15,7 @@ export function KeptPromptsSection({ memory, hostId }: { memory: Memory; hostId:
           label={kept === null ? "Kept prompts" : `Kept prompts: ${kept}`}
           hint={`The last ${MAX_SEATS} prompts with their rewrites, for ${KEEP_DAYS} days, so Undo and Last rewrite still work after Paseo was closed. Clearing changes no text in a Composer.`}
           actionLabel="Clear"
-          disabled={kept === 0}
+          disabled={!kept}
           onPress={() => memory.forget()}
         />
       </SettingsCard>

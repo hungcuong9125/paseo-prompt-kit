@@ -250,7 +250,6 @@ describe("nothing is lost, and nothing runs twice", () => {
     await app.answer(REWRITE);
     expect(app.text("agent-2")).toBe(DRAFT);
     expect(app.text("agent-1")).toBe(REWRITE);
-    expect(app.toasts()).toEqual([]);
 
     await app.open("agent-1");
     await app.settle(5_000);

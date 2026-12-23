@@ -1,13 +1,14 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
-import { AppState } from "react-native";
 import { createDraftItem } from "./client/draft/draft-item.js";
 import { createDraftSeats } from "./client/draft/draft-seats.js";
 import { createNewWorkspaceTip } from "./client/draft/new-workspace-tip.js";
 import { PLUGIN_ICON } from "./client/icon.js";
 import { createRewritePills } from "./client/pills/rewrite-pills.js";
+import { isLooking } from "./client/looking.js";
 import { createPresence } from "./client/presence.js";
 import type { PromptKitClient } from "./client/prompt-kit-client.js";
 import { watchChoices } from "./client/rewrite/choices.js";
+import { createEndings } from "./client/rewrite/endings.js";
 import { createHabits } from "./client/rewrite/habits.js";
 import { createMemory } from "./client/rewrite/memory.js";
 import { createRewrites } from "./client/rewrite/rewrites.js";
@@ -17,8 +18,11 @@ import { createSettingsPage } from "./client/settings/settings-page.js";
 // module-scope `var` for a re-exported binding would have been assigned.
 export default function contribute(client: PluginClientContext): () => void {
   const habits = createHabits();
+  const onScreen = createPresence();
+  const watched = createPresence();
+  const endings = createEndings({ isLooking, onScreen, watched });
   const rewrites = createRewrites(client, {
-    isAway: () => AppState.currentState === "background",
+    tell: endings.tell,
     onRewritten: habits.waited,
   });
   const choices = watchChoices(client);
@@ -29,8 +33,9 @@ export default function contribute(client: PluginClientContext): () => void {
     habits,
     memory,
     seats: createDraftSeats(rewrites),
-    onScreen: createPresence(),
-    watched: createPresence(),
+    endings,
+    onScreen,
+    watched,
   };
 
   const removers = [

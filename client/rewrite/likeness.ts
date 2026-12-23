@@ -1,4 +1,8 @@
+import { beforeIt, type Job } from "./job.js";
+
 const SLICE = 3;
+/** From here on, a text is the kept one with edits in it. */
+const EDITED = 0.6;
 
 /** Slices rather than words: not every language puts spaces between them. */
 function slices(text: string): Set<string> {
@@ -16,4 +20,12 @@ export function likeness(one: string, other: string): number {
   let shared = 0;
   for (const slice of a) if (b.has(slice)) shared += 1;
   return (2 * shared) / (a.size + b.size);
+}
+
+/** Whether `text` is one of this job's texts with something changed in it or added to it. */
+export function grewFrom(job: Job, text: string): boolean {
+  const ready = beforeIt(job);
+  const own = ready === null ? [] : [ready.original, ready.rewrite];
+  if (job.phase === "running" || job.phase === "failed") own.push(job.snapshot);
+  return own.some((kept) => kept.trim() !== "" && (text.includes(kept) || likeness(kept, text) >= EDITED));
 }

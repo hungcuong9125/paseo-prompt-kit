@@ -1,6 +1,6 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useToast } from "@getpaseo/plugin/client/ui";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { View } from "react-native";
 import { enabledActions, type PromptKitClient } from "../prompt-kit-client.js";
 import { asItStands } from "../rewrite/job.js";
@@ -36,7 +36,7 @@ export function Panel({ client, theme, seat, prompt, opensOn, carriesWait, close
   const stop = useStop(client, seat.id);
   const actions = enabledActions(client);
 
-  useEffect(() => watched.enter(seat.id), [watched, seat.id]);
+  useLayoutEffect(() => watched.enter(seat.id), [watched, seat.id]);
   const nothingLeft = job === null && choosing === null;
   useEffect(() => {
     if (nothingLeft) close();

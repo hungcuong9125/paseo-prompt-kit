@@ -1,10 +1,8 @@
 import type { PluginComposer } from "@getpaseo/plugin/client";
 import { belongsTo, type Job } from "../rewrite/job.js";
 import type { Rewrites } from "../rewrite/rewrites.js";
-import { likeness } from "./likeness.js";
+import { grewFrom } from "../rewrite/likeness.js";
 
-/** From here on, a text is the kept one with edits in it. */
-const EDITED = 0.6;
 /** Paseo keeps this with a draft while the app runs, and takes it away once the prompt is sent. */
 const SEAT_KEY = "prompt-kit.seat";
 
@@ -53,5 +51,5 @@ export function createDraftSeats(rewrites: Rewrites): DraftSeats {
 /** Whether the Composer went on to another prompt while nothing of PromptKit was there to see it. */
 export function movedOn(job: Job | null, prompt: string): boolean {
   if (job?.phase !== "ready" || job.placed === "none" || prompt.trim() === "") return false;
-  return Math.max(likeness(job.original, prompt), likeness(job.rewrite, prompt)) < EDITED;
+  return !grewFrom(job, prompt);
 }
