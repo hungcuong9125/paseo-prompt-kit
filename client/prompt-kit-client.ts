@@ -1,4 +1,5 @@
 import type { ActionChoice } from "../shared/rpc.js";
+import type { DraftSeats } from "./draft/draft-seats.js";
 import type { Presence } from "./presence.js";
 import type { ChoicesSource } from "./rewrite/choices.js";
 import type { Habits } from "./rewrite/habits.js";
@@ -11,6 +12,7 @@ export interface PromptKitClient {
   readonly choices: ChoicesSource;
   readonly habits: Habits;
   readonly memory: Memory;
+  readonly seats: DraftSeats;
   /** Seats whose Composer is on screen. */
   readonly onScreen: Presence;
   /** Seats whose panel is open: it shows how a rewrite ends, so no toast has to say it. */

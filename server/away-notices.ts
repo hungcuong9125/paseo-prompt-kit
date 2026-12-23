@@ -2,13 +2,13 @@ import type { PluginNotifications } from "@getpaseo/plugin/server";
 import type { RewriteOutcome } from "../shared/rpc.js";
 import { pluginLog } from "./log.js";
 
-/** An app that is open picks its rewrite up well within this. */
-const PICK_UP_MS = 4_000;
+/** An app that someone is looking at has shown the rewrite well within this. */
+const SEEN_WITHIN_MS = 4_000;
 
 export interface EndedRewrite {
   readonly jobId: string;
   readonly agentId: string | null;
-  /** The agent's own title, for the notice; never prompt text. */
+  /** The agent's own title, for the notice; Paseo may have taken it from the first message. */
   readonly title: string | null;
   readonly status: RewriteOutcome["status"];
 }
@@ -16,18 +16,16 @@ export interface EndedRewrite {
 /** Tells a person who is not looking that their rewrite has ended. */
 export interface AwayNotices {
   ended(rewrite: EndedRewrite): void;
-  /** An app has the outcome; `away` when nobody was looking at that app. */
-  received(jobId: string, away: boolean): void;
-  /** Nobody waits for this one any more. */
+  /** Someone has seen it end in some app, or nobody waits for it any more. */
   drop(jobId: string): void;
   close(): void;
 }
 
 export function createAwayNotices(notifications: PluginNotifications): AwayNotices {
-  const waiting = new Map<string, { timer: ReturnType<typeof setTimeout>; notify(): void }>();
+  const waiting = new Map<string, ReturnType<typeof setTimeout>>();
 
   function drop(jobId: string): void {
-    clearTimeout(waiting.get(jobId)?.timer);
+    clearTimeout(waiting.get(jobId));
     waiting.delete(jobId);
   }
 
@@ -47,11 +45,7 @@ export function createAwayNotices(notifications: PluginNotifications): AwayNotic
           });
       };
       drop(jobId);
-      waiting.set(jobId, { timer: setTimeout(notify, PICK_UP_MS), notify });
-    },
-    received(jobId, away) {
-      if (away) waiting.get(jobId)?.notify();
-      else drop(jobId);
+      waiting.set(jobId, setTimeout(notify, SEEN_WITHIN_MS));
     },
     drop,
     close() {

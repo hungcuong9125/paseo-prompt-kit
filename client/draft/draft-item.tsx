@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useComposer, type PluginComposer, type PluginComposerItemProps } from "@getpaseo/plugin/client";
 import { Action, Modal, useToast } from "@getpaseo/plugin/client/ui";
 import { PLUGIN_ICON } from "../icon.js";
@@ -11,7 +11,7 @@ import { seconds, useWait, type Wait } from "../rewrite/timing.js";
 import { useClearedJob } from "../rewrite/use-cleared-job.js";
 import { useEndingToast } from "../rewrite/use-ending-toast.js";
 import { stateIcons } from "../state-icons.js";
-import { findDraftSeat, newDraftSeatId, type DraftContext } from "./draft-seats.js";
+import { movedOn, type DraftContext } from "./draft-seats.js";
 import { DraftRow } from "./draft-row.js";
 
 interface Door {
@@ -60,21 +60,27 @@ function modelOf({ agent }: PluginComposer): Seat["draftModel"] {
     : { provider: agent.provider, model: agent.model, thinkingOptionId: agent.thinking };
 }
 
-/** The seat this Composer's rewrite was started from, whenever that rewrite turns up. */
-function useDraftSeat({ rewrites, memory }: PromptKitClient, context: DraftContext, prompt: string): string {
-  const find = () => findDraftSeat(rewrites, context, prompt);
-  const [seatId, sit] = useState(() => find() ?? newDraftSeatId(context));
-  const loaded = useSyncExternalStore(memory.subscribe, memory.loaded);
+/** This Composer's seat. Looking one up by text takes nothing: it is held only once the person presses. */
+function useDraftSeat({ rewrites, memory, seats }: PromptKitClient, context: DraftContext, composer: PluginComposer): string {
+  const { prompt } = composer;
+  const held = seats.heldBy(composer);
+  const [unused] = useState(() => seats.next(context));
+  useSyncExternalStore(memory.subscribe, memory.loaded);
+
+  useClearedJob(rewrites, held, prompt);
+  const before = useRef(held);
   useEffect(() => {
-    if (loaded && rewrites.get(seatId) === null) sit(find() ?? seatId);
-  }, [loaded]);
-  return seatId;
+    if (before.current !== null && held === null) rewrites.cleared(before.current);
+    before.current = held;
+    if (held !== null && movedOn(rewrites.get(held), prompt)) rewrites.cleared(held);
+  }, [held]);
+  return held ?? seats.find(context, prompt) ?? unused;
 }
 
 /** Says that a rewrite ended after its Composer went away, where no pill can. */
 function useEndingElsewhere({ rewrites, onScreen }: PromptKitClient, seatId: string): void {
   const toast = useToast();
-  useEffect(() => {
+  useLayoutEffect(() => {
     const leave = onScreen.enter(seatId);
     return () => {
       leave();
@@ -93,12 +99,12 @@ function useEndingElsewhere({ rewrites, onScreen }: PromptKitClient, seatId: str
 
 /** The entry for a prompt that has no agent yet, among the Composer's own controls. */
 export function createDraftItem(client: PromptKitClient) {
-  const { rewrites, choices, habits, memory } = client;
+  const { rewrites, choices, habits, memory, seats } = client;
 
-  function DraftItem({ theme, layout, context }: PluginComposerItemProps & { context: DraftContext }) {
+  function DraftItem({ theme, layout, host, context }: PluginComposerItemProps & { context: DraftContext }) {
     const composer = useComposer();
     const { prompt } = composer;
-    const seatId = useDraftSeat(client, context, prompt);
+    const seatId = useDraftSeat(client, context, composer);
     const seat: Seat = { id: seatId, agentId: null, workspaceId: null, draftModel: modelOf(composer) };
     const kept = useSyncExternalStore(rewrites.subscribe, () => rewrites.get(seatId));
     const job = asItStands(kept, prompt);
@@ -108,20 +114,21 @@ export function createDraftItem(client: PromptKitClient) {
     const { accent, statusWarning } = theme.colors;
     const icons = useMemo(() => stateIcons({ accent, warning: statusWarning }), [accent, statusWarning]);
     const [open, setOpen] = useState<"chooser" | "job" | null>(null);
-    useMemory(memory);
+    useMemory(memory, host.id);
 
-    useEffect(() => rewrites.attach(seatId, composer), [seatId, composer]);
+    // A hidden desktop tab keeps its effects but not its layout effects, and its input would miss the text.
+    useLayoutEffect(() => rewrites.attach(seatId, composer), [seatId, composer]);
     useEndingToast(client, seatId, kept);
     useEndingElsewhere(client, seatId);
-    useClearedJob(rewrites, seatId, prompt);
 
     const actions = enabledActions(client);
     if (offered.status === "ready" && actions.length === 0 && job === null) return null;
     const needsModel = offered.status === "ready" && offered.needsModel && composer.agent.model === null;
     const door = doorOf(job, wait, prompt, needsModel ? "Choose a model above first" : null, actions.length > 1);
 
-    const press = () => {
+    const press = async () => {
       if (offered.status === "unknown" && job === null) throw new Error(offered.reason);
+      await seats.hold(composer, seatId);
       if (job?.phase === "ready" && job.why === "away" && job.original === prompt) rewrites.put(seatId, "rewrite");
       const fresh = job === null || (job.phase === "ready" && job.why === "cleared" && prompt.trim() !== "");
       if (!fresh) return setOpen("job");
@@ -143,13 +150,7 @@ export function createDraftItem(client: PromptKitClient) {
             title={door.title}
             detail={door.detail}
             disabled={!door.opens}
-            onPress={() => {
-              try {
-                press();
-              } catch (error) {
-                toast.error(error instanceof Error ? error.message : String(error));
-              }
-            }}
+            onPress={() => void press().catch((error: Error) => toast.error(error.message))}
           />
         ) : (
           <Action

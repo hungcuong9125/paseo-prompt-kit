@@ -67,7 +67,7 @@ client/                          The app-side contribution
     stop-job.ts                    Tells the daemon to stop a job until it answers, or until the job must be over.
     choices.ts                     The enabled actions as last read; a failed read keeps them.
     habits.ts                      What was learnt about this person: last action, usual wait, tip shown.
-    memory.ts                      Carries jobs and habits over a closed app, in Paseo's device storage.
+    memory.ts                      Carries jobs and habits over a closed app, in Paseo's device storage: twenty jobs, a week at most.
     timing.ts                      How a wait looks at this moment.
     use-cleared-job.ts             Decides when a prompt was sent or emptied, which ends its rewrite.
     use-ending-toast.ts            Says how a rewrite ended to someone who sees no panel.
@@ -81,7 +81,7 @@ client/                          The app-side contribution
   draft/                         Composers without an agent
     draft-item.tsx                 The entry among the Composer's controls.
     draft-row.tsx                  How that entry looks in a phone's Agent settings.
-    draft-seats.ts                 Finds the rewrite of a Composer that Paseo does not name.
+    draft-seats.ts                 Which rewrite belongs to which Composer: by a note in the draft's metadata, after a restart by exact text.
     likeness.ts                    Pure: how much two texts share.
     new-workspace-tip.tsx          Says once per phone where the entry is.
   prompt-kit-client.ts           What all of these share.
@@ -89,7 +89,8 @@ client/                          The app-side contribution
   state-icons.tsx                Icons that keep their own colour (spinner, warning, dot).
   icon.ts                        The plugin's single icon.
   settings/                      The Settings screen (feature folder)
-    settings-screen.tsx            Composition root: status bar + sections in order.
+    settings-page.tsx              The host's settings, then what this device alone keeps.
+    settings-screen.tsx            The host's settings: status bar + sections in order.
     draft.ts                       Draft hook: functional patches, save by revision, discard, epoch.
     readiness.ts                   Pure: whether rewrite can run, through which path, and why not.
     validation.ts                  Pure: why saving is blocked (timeout, endpoint, mapping).
@@ -106,6 +107,7 @@ client/                          The app-side contribution
       dedicated-model-section.tsx
       api-endpoint-section.tsx
       advanced-section.tsx
+      kept-prompts-section.tsx
     ui/                            Three small primitives outside the host kit: tokens, Button, Notice, StatusBar
 
 server/                          The daemon-side contribution
@@ -114,7 +116,7 @@ server/                          The daemon-side contribution
     deadline.ts                    Owns cancellation across asynchronous rewrite phases.
     run-action.ts                  Runs one enabled action over one prompt; logs the outcome, never content.
     jobs.ts                        The rewrites this daemon runs, and the last 50 that ended, an hour at most.
-    job-handlers.ts                Serves start, cancel, received and watch over those jobs.
+    job-handlers.ts                Serves start, cancel, seen and watch over those jobs.
     output-validator.ts            Rejects preface/refusal/commentary/lost literals.
   model-resolver/                Decides the provider/model/thinking option and transport for a request
     resolver.ts                    Three paths: current-CLI, dedicated-CLI, API (mapped provider or selected endpoint). Fails closed.
@@ -187,7 +189,7 @@ execution modes. Listing and execution resolve through the same effective regist
 |---|---|---|
 | `prompt-kit.rewrite.start` | `jobId` (made by the client), `actionId` (regex), `agentId` and `workspaceId` (null where there is no agent), `draftModel?` (what the new agent is set to), `originalPrompt` ≤ 50,000 | `limitMs`, once the target is resolved; the rewrite goes on |
 | `prompt-kit.rewrite.cancel` | `jobId` | `stopped`: the model call is aborted, or false when it had already ended; either way its outcome is dropped |
-| `prompt-kit.rewrite.received` | `jobId`, `away` (nobody looks at this app) | nothing; an outcome received by nobody within 4 s, or only away, is notified |
+| `prompt-kit.rewrite.seen` | `jobId` | nothing; an outcome that no app reports seen within 4 s is notified |
 | `prompt-kit.rewrite.watch` (subscription) | `jobId` | one event, `ok{rewrittenPrompt, model, durationMs, modelMs}` or `error{code, message}`, then closes |
 | `prompt-kit.actions.enabled` (subscription) | nothing | `ready{actions, needsModel}` or `unreadable{error}`, at once and after every settings change |
 | `prompt-kit.actions.list` | `customActions`, `actionOverrides` (from settings) | effective bundled + custom actions, including editable instructions and `custom`/`modified` markers, plus `rejected`; switches are **not** applied |

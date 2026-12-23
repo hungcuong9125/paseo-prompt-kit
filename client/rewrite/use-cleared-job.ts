@@ -5,12 +5,13 @@ import type { Rewrites } from "./rewrites.js";
 /**
  * Notices that a prompt was sent or emptied, which ends its rewrite. A Composer that is empty when
  * it opens proves neither, so the job waits for the first text there and ends only if that is new.
+ * `seatId` is null where the Composer has no seat of its own.
  */
-export function useClearedJob(rewrites: Rewrites, seatId: string, prompt: string | null): void {
+export function useClearedJob(rewrites: Rewrites, seatId: string | null, prompt: string | null): void {
   const before = useRef<string | null>(null);
   const openedEmpty = useRef(false);
   useEffect(() => {
-    if (prompt === null) return;
+    if (prompt === null || seatId === null) return;
     const previous = before.current;
     before.current = prompt;
     if (prompt === "") {

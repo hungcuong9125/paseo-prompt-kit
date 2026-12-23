@@ -16,7 +16,7 @@ Write in the Composer of a running agent. A `Rewrite` pill appears above it.
 - **The rewrite lands in the Composer.** **Undo** puts your own text back, **Redo** the rewrite. Edits you make to either one are kept.
 - **Read a long one comfortably.** **Read** opens both versions at reading size, one tab each. From there, edit in the Composer, put the original back, or rewrite the original once more.
 - **You can keep typing.** Text you changed is never overwritten: the rewrite waits behind **Rewrite ready**. Press it to read the rewrite, then put it in or rewrite your newer text instead. Undo returns what you had typed.
-- **You can leave.** Open another agent, lock the phone, lose the connection or close the app: the daemon finishes the rewrite and keeps it for an hour, and Paseo picks it up when it is back. If you left your text alone, the rewrite is in the Composer when you return. If you are not looking when it is done, Paseo sends a notification, which never holds prompt text.
+- **You can leave.** Open another agent, lock the phone, lose the connection or close the app: the daemon finishes the rewrite and keeps it for an hour, and Paseo picks it up when it is back. If you left your text alone, the rewrite is in the Composer when you return. If you are not looking when it is done, Paseo sends a notification with the agent's title. PromptKit adds nothing of your prompt to it, but Paseo itself may have made that title from your first message.
 - **After you send**, **Last rewrite** still opens the rewrite and its original.
 - **If it fails**, your text is unchanged. Press the warning for the reason, or **Try again**.
 
@@ -341,9 +341,9 @@ Every one of these leaves the Composer text untouched.
 ## Limitations
 
 - A new agent tab before its first message, and the New workspace screen, have no pill: Paseo shows pills only above a running agent's Composer. On a phone the entry there is one tap further, behind the model button.
-- Paseo gives a plugin no name for a Composer without an agent. PromptKit knows its rewrite by the text. A finished rewrite that waits there can therefore also show in another new prompt within the hour; it is never put over other text unasked.
+- A rewrite of a first prompt is offered only at the prompt it was made from. PromptKit notes an id on that draft for this; Paseo passes the note on to the agent you start (`prompt-kit.seat` in its metadata, no text). Paseo forgets the note when the app closes. After that PromptKit goes by the exact text: if you had edited the rewrite, or changed the prompt, it offers nothing there.
 - Closing the app, or reloading or removing the plugin in it, tells the daemon nothing by itself. A rewrite running then ends when it is done or at its time limit; when the plugin stops on the daemon too, its model calls are ended at once.
-- To keep Undo and the last rewrite over a closed app, PromptKit stores the last 20 prompts with their rewrites on that device, in the same app storage where Paseo keeps drafts. They are not shared with your other devices.
+- To keep Undo and the last rewrite over a closed app, PromptKit stores the last 20 prompts with their rewrites on that device, in the same app storage where Paseo keeps drafts. They are not shared with your other devices. Each goes a week after it last changed, or as soon as PromptKit next runs there after that; very long ones can go sooner. To remove them all at once, press **Clear** under **On this device** at the end of PromptKit's settings; only a rewrite that is still running stays. Do that before you remove the plugin: Paseo does not delete them with it.
 - PromptKit can't tell a sent prompt from one you emptied by hand, so **Last rewrite** stays after both.
 - A finished rewrite is held in the daemon's memory. If Paseo or the plugin restarts before it was picked up, PromptKit says so and you try again.
 - Paseo tells a plugin about a keystroke once it is drawn. A letter typed in the very instant the rewrite lands (one frame, under 20 ms) can be replaced with it.

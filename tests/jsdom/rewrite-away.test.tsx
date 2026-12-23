@@ -1,3 +1,4 @@
+import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -111,25 +112,123 @@ describe("when the app is closed", () => {
     expect(app.sheet()).toContain(REWRITE);
   });
 
-  it("keeps the twenty latest, and never more than the phone can hold", async () => {
+  it("never fills the phone's storage with very long prompts", async () => {
     const draft = (agent: number) => `${DRAFT} ${agent} ${"word ".repeat(3_900)}`;
-    for (let agent = 1; agent <= 22; agent += 1) {
+    for (let agent = 1; agent <= 20; agent += 1) {
       await app.open(`agent-${agent}`);
       await app.type(draft(agent));
       await app.press("Rewrite");
       await app.answer(`Better: ${draft(agent)}`);
       await app.settle(100);
     }
-    await app.open("agent-2");
-    expect(app.pills()).toEqual(["Rewrite"]);
-    await app.open("agent-3");
-    expect(app.pills()).toEqual(["Undo", "Read"]);
-    expect(deviceStorage.size()).toBeLessThan(500_000);
+    expect(deviceStorage.text().length).toBeLessThan(500_000);
     await app.kill();
     await app.reopen();
-    await app.open("agent-22");
     await app.press("Undo");
-    expect(app.text()).toBe(draft(22));
+    expect(app.text()).toBe(draft(20));
+  });
+});
+
+describe("what is kept on the device", () => {
+  const DAY_MS = 24 * 60 * 60 * 1_000;
+  const prompts = () => [...new Set(deviceStorage.text().match(/short prompt \d+/g))];
+
+  async function rewriteShort(first: number, last: number): Promise<void> {
+    for (let prompt = first; prompt <= last; prompt += 1) {
+      await app.open(`agent-${prompt}`);
+      await app.type(`short prompt ${prompt}`);
+      await app.press("Rewrite");
+      await app.answer(`Rewritten as text ${prompt}.`);
+      await app.settle(100);
+    }
+  }
+
+  it("is the last twenty prompts, however short they are and however often the app was closed", async () => {
+    for (let run = 0; run < 5; run += 1) {
+      await rewriteShort(run * 9 + 1, run * 9 + 9);
+      await app.kill();
+      await app.reopen();
+    }
+    expect(prompts()).toEqual(Array.from({ length: 20 }, (_, at) => `short prompt ${at + 26}`));
+    await app.open("agent-26");
+    expect(app.pills()).toEqual(["Undo", "Read"]);
+    await app.open("agent-25");
+    expect(app.pills()).toEqual(["Rewrite"]);
+  });
+
+  it("is also what came while other desktop tabs were open", async () => {
+    app = await openPaseo({ desktop: true });
+    await rewriteShort(1, 3);
+    await app.open("agent-1");
+    await rewriteShort(4, 4);
+    await app.kill();
+    await app.reopen();
+    expect(prompts()).toEqual([1, 2, 3, 4].map((at) => `short prompt ${at}`));
+    expect(app.pills()).toEqual(["Undo", "Read"]);
+  });
+
+  it("goes a week after it last changed", async () => {
+    await rewriteShort(1, 1);
+    await app.settle(4 * DAY_MS);
+    await rewriteShort(2, 2);
+    await app.kill();
+    await app.settle(4 * DAY_MS);
+    await app.reopen();
+    expect(prompts()).toEqual(["short prompt 2"]);
+    await app.open("agent-1");
+    expect(app.pills()).toEqual(["Rewrite"]);
+  });
+
+  it("goes at once when the person clears it, and stays gone", async () => {
+    await rewriteShort(1, 3);
+    await app.kill();
+    await app.reopen();
+    await rewriteShort(4, 4);
+    await app.openSettingsPage();
+    expect(app.row(/^Kept prompts/)!.textContent).toContain("Kept prompts: 4");
+    await act(async () => app.row(/^Kept prompts/)!.querySelector("button")!.click());
+    await app.settle(100);
+    expect(app.row(/^Kept prompts/)!.textContent).toContain("Kept prompts: 0");
+    expect(deviceStorage.text()).not.toMatch(/short prompt|Rewritten as/);
+    await app.open("agent-4");
+    expect(app.pills()).toEqual(["Rewrite"]);
+    expect(app.text()).toBe("Rewritten as text 4.");
+    await app.kill();
+    await app.reopen();
+    expect(app.pills()).toEqual(["Rewrite"]);
+  });
+
+  it("goes for every Paseo host this app connects to", async () => {
+    await app.kill();
+    const elsewhere = await openPaseo({ host: "host-2" });
+    await elsewhere.type("short prompt 9");
+    await elsewhere.press("Rewrite");
+    await elsewhere.answer("Rewritten as text 9.");
+    await elsewhere.settle(100);
+    await elsewhere.quit();
+    await app.reopen();
+    expect(prompts()).toEqual(["short prompt 9"]);
+    await app.openSettingsPage();
+    await act(async () => app.row(/^Kept prompts/)!.querySelector("button")!.click());
+    await app.settle(100);
+    expect(deviceStorage.text()).not.toMatch(/short prompt|Rewritten as/);
+  });
+
+  it("is left alone by an app connected to another Paseo host", async () => {
+    await rewriteDraft();
+    const here = app;
+    await here.leave();
+    app = await openPaseo({ host: "host-2" });
+    await app.type("short prompt 9");
+    await app.settle(5_000);
+    expect(app.pills()).toEqual(["Rewrite"]);
+    await app.quit();
+    app = here;
+    await app.answer(REWRITE);
+    await app.kill();
+    await app.reopen();
+    expect(app.text()).toBe(REWRITE);
+    expect(app.pills()).toEqual(["Undo", "Read"]);
   });
 });
 
@@ -149,6 +248,7 @@ describe("a notice that a rewrite has ended", () => {
     await rewriteDraft();
     app.lookAway();
     await app.answer(REWRITE);
+    await app.settle(4_000);
     expect(app.notices()).toMatchObject([READY]);
     await app.settle(10_000);
     expect(app.notices()).toHaveLength(1);
@@ -158,7 +258,7 @@ describe("a notice that a rewrite has ended", () => {
     await rewriteDraft();
     app.lookAway();
     app.modelCalls[0]!.refuse(429);
-    await app.settle();
+    await app.settle(4_000);
     expect(app.notices()).toMatchObject([{ body: "The rewrite didn't finish. Tap to try again." }]);
   });
 
@@ -173,10 +273,12 @@ describe("a notice that a rewrite has ended", () => {
     expect(app.notices()).toEqual([]);
   });
 
-  it("carries nothing of the prompt", async () => {
+  it("carries nothing of the prompt but what is in the agent's title", async () => {
     await rewriteDraft();
     app.lookAway();
     await app.answer(REWRITE);
+    await app.settle(4_000);
+    expect(app.notices()).toHaveLength(1);
     expect(JSON.stringify(app.notices())).not.toMatch(/login page/i);
   });
 });

@@ -1,7 +1,7 @@
 import type { PluginClientContext, PluginComposer } from "@getpaseo/plugin/client";
 import {
   MAX_PROMPT_CHARS,
-  rewriteReceivedRpc,
+  rewriteSeenRpc,
   rewriteStartRpc,
   type DraftModel,
   type RewriteOutcome,
@@ -66,6 +66,8 @@ export interface Rewrites {
   put(seatId: string, version: Version): void;
   /** The Composer was sent or emptied. */
   cleared(seatId: string): void;
+  /** Lets go of every finished rewrite, also of those that running ones would give back. */
+  forget(): void;
   /** Lends the Composer of a seat without an agent, which nothing else can reach, until released. */
   attach(seatId: string, composer: SeatComposer): () => void;
   attached(seatId: string): SeatComposer | null;
@@ -122,7 +124,7 @@ export function createRewrites(client: Host, { isAway, onRewritten }: RewritesOp
     follows.delete(id);
     const job = running(seatId, id);
     if (job === null) return;
-    void client.rpc(rewriteReceivedRpc, { jobId: id, away: isAway() }).catch(() => {});
+    if (!isAway()) void client.rpc(rewriteSeenRpc, { jobId: id }).catch(() => {});
     if (outcome.status === "error") return change(seatId, fail(job, outcome.error));
     onRewritten(outcome.durationMs);
     const composer = composerOf(seatId);
@@ -247,6 +249,12 @@ export function createRewrites(client: Host, { isAway, onRewritten }: RewritesOp
       if (job === undefined) return;
       if (job.phase === "running") endOnDaemon(job, () => {});
       change(seatId, emptied(job));
+    },
+    forget() {
+      for (const [seatId, job] of [...jobs]) {
+        if (job.phase === "ready" || job.phase === "failed") change(seatId, null);
+        else change(seatId, { ...job, prev: null });
+      }
     },
     attach(seatId, composer) {
       const loan = { composer };

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore, type ComponentType } from "react";
+import { useEffect, useLayoutEffect, useMemo, useSyncExternalStore, type ComponentType } from "react";
 import {
   useComposers,
   type PluginComposerPillItemProps,
@@ -53,7 +53,7 @@ function panelsFor(client: PromptKitClient, seat: Seat, agentId: string): Record
 /** The pills above one agent's Composer: what is going on, then what to do about it. */
 export function createRewritePills(client: PromptKitClient) {
   const { rewrites, choices, habits, memory, onScreen } = client;
-  return function RewritePills({ agentId, workspaceId, theme, openPopover }: PluginComposerPillItemProps) {
+  return function RewritePills({ agentId, workspaceId, theme, host, openPopover }: PluginComposerPillItemProps) {
     const kept = useSyncExternalStore(rewrites.subscribe, () => rewrites.get(agentId));
     const offered = useSyncExternalStore(choices.subscribe, choices.get);
     const prompt = useComposers({ agentId })[0]?.prompt ?? null;
@@ -64,10 +64,10 @@ export function createRewritePills(client: PromptKitClient) {
     const panels = useMemo(() => panelsFor(client, seat, agentId), [seat, agentId]);
     const wait = useWait(job?.phase === "running" ? job : null, habits.usualMs());
     const stop = useStop(client, agentId);
-    useMemory(memory);
+    useMemory(memory, host.id);
     useEndingToast(client, agentId, kept);
     useClearedJob(rewrites, agentId, prompt);
-    useEffect(() => onScreen.enter(agentId), [agentId]);
+    useLayoutEffect(() => onScreen.enter(agentId), [agentId]);
     // It came while this Composer could not be written to; the person changed nothing since.
     const lands = job?.phase === "ready" && job.why === "away" && job.original === prompt;
     useEffect(() => {

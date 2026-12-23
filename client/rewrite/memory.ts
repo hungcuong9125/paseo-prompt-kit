@@ -1,15 +1,18 @@
 import { defineSettings } from "@getpaseo/plugin";
 import { useSettings, type SettingsState } from "@getpaseo/plugin/client";
-import { useEffect, useRef } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { z } from "zod";
 import { rewriteErrorSchema } from "../../shared/rpc.js";
 import { NO_HABITS, type Habits } from "./habits.js";
 import { beforeIt, type Job } from "./job.js";
-import type { Rewrites } from "./rewrites.js";
+import { MAX_SEATS, type Rewrites } from "./rewrites.js";
 
 /** Android's storage refuses one value over 2 MB; this many characters stay well under it. */
 const MAX_CHARS = 400_000;
 const MAX_TRIES = 3;
+/** How long a prompt and its rewrite stay on the device after they last changed. */
+export const KEEP_DAYS = 7;
+const KEEP_MS = KEEP_DAYS * 24 * 60 * 60 * 1_000;
 
 const readySchema = z.object({
   phase: z.literal("ready"),
@@ -50,7 +53,8 @@ export const deviceMemory = defineSettings({
   scope: "device",
   version: 1,
   schema: z.object({
-    seats: z.array(z.object({ id: z.string(), job: jobSchema })).default([]),
+    /** `host` because one document serves every Paseo host this app connects to. */
+    seats: z.array(z.object({ id: z.string(), host: z.string(), at: z.number(), job: jobSchema })).default([]),
     habits: z
       .object({ lastActionId: z.string().nullable(), waitsMs: z.array(z.number()), tipped: z.boolean() })
       .default({ ...NO_HABITS, waitsMs: [] }),
@@ -65,9 +69,11 @@ export interface Memory {
   loaded(): boolean;
   subscribe(listener: () => void): () => void;
   /** Lends a mounted component's storage until the returned function is called. */
-  lend(read: () => Device): () => void;
+  lend(read: () => Device, hostId: string): () => void;
   /** To be called whenever that storage changed state. */
   sync(): void;
+  /** Removes every kept text, here and on the device. A rewrite that still runs goes on. */
+  forget(): void;
   close(): void;
 }
 
@@ -76,33 +82,40 @@ function saved(job: Job): SavedJob | null {
   return job.phase === "stopping" ? beforeIt(job) : job;
 }
 
-function withinBudget(seats: MemoryValues["seats"]): MemoryValues["seats"] {
+/** The latest twenty of the last days that fit, oldest first. */
+function worthKeeping(seats: MemoryValues["seats"]): MemoryValues["seats"] {
   let left = MAX_CHARS;
-  const newestFirst = [...seats].reverse().filter((seat) => {
-    left -= JSON.stringify(seat).length;
-    return left >= 0;
-  });
-  return newestFirst.reverse();
+  return seats
+    .filter(({ at }) => Date.now() - at < KEEP_MS)
+    .sort((a, b) => b.at - a.at)
+    .slice(0, MAX_SEATS)
+    .filter((seat) => {
+      left -= JSON.stringify(seat).length;
+      return left >= 0;
+    })
+    .reverse();
 }
 
 export function createMemory(rewrites: Rewrites, habits: Habits): Memory {
   const lenders = new Set<() => Device>();
-  /** Seats this run of the app changed; every other one is left as another window saved it. */
-  const changed = new Set<string>();
+  /** When this run of the app changed a seat; every other one is left as another window saved it. */
+  const changed = new Map<string, number>();
+  let host = "";
   const listeners = new Set<() => void>();
   let restored = false;
   let restoring = false;
   let dirty = false;
+  let forgetting = false;
   let writing = false;
   let failures = 0;
 
   function values(stored: MemoryValues["seats"]): MemoryValues {
     const ours = rewrites.entries().flatMap(([id, job]) => {
       const kept = changed.has(id) ? saved(job) : null;
-      return kept === null ? [] : [{ id, job: kept }];
+      return kept === null ? [] : [{ id, host, at: changed.get(id) ?? 0, job: kept }];
     });
-    const seats = [...stored.filter(({ id }) => !changed.has(id)), ...ours];
-    return { seats: withinBudget(seats), habits: { ...habits.get(), waitsMs: [...habits.get().waitsMs] } };
+    const seats = worthKeeping([...stored.filter(({ id }) => !changed.has(id)), ...ours]);
+    return { seats, habits: { ...habits.get(), waitsMs: [...habits.get().waitsMs] } };
   }
 
   async function write(): Promise<void> {
@@ -112,11 +125,14 @@ export function createMemory(rewrites: Rewrites, habits: Habits): Memory {
       while (dirty && failures < MAX_TRIES) {
         const state = [...lenders][0]?.();
         if (state === undefined || (state.status !== "ready" && state.status !== "invalid")) return;
+        const wiping = forgetting;
         dirty = false;
-        if (await state.save(values(state.status === "ready" ? state.values.seats : []), state.revision)) {
+        forgetting = false;
+        if (await state.save(values(state.status === "ready" && !wiping ? state.values.seats : []), state.revision)) {
           failures = 0;
         } else {
           dirty = true;
+          forgetting ||= wiping;
           failures += 1;
           await state.reload();
         }
@@ -136,7 +152,7 @@ export function createMemory(rewrites: Rewrites, habits: Habits): Memory {
   }
 
   const forgetSeats = rewrites.subscribe((seatId) => {
-    if (!restoring) changed.add(seatId);
+    if (!restoring) changed.set(seatId, Date.now());
     touch();
   });
   const forgetHabits = habits.subscribe(touch);
@@ -147,7 +163,8 @@ export function createMemory(rewrites: Rewrites, habits: Habits): Memory {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    lend(read) {
+    lend(read, hostId) {
+      host = hostId;
       lenders.add(read);
       return () => void lenders.delete(read);
     },
@@ -158,13 +175,22 @@ export function createMemory(rewrites: Rewrites, habits: Habits): Memory {
         restored = true;
         if (state.status === "ready") {
           restoring = true;
-          rewrites.restore(Object.fromEntries(state.values.seats.map(({ id, job }) => [id, job])));
+          const kept = worthKeeping(state.values.seats);
+          dirty ||= kept.length < state.values.seats.length;
+          const ours = kept.filter((seat) => seat.host === host);
+          rewrites.restore(Object.fromEntries(ours.map(({ id, job }) => [id, job])));
           habits.restore(state.values.habits);
           restoring = false;
         }
+        if (state.status === "invalid") dirty = true;
         for (const listener of [...listeners]) listener();
       }
       void write();
+    },
+    forget() {
+      forgetting = true;
+      rewrites.forget();
+      touch();
     },
     close() {
       forgetSeats();
@@ -176,11 +202,12 @@ export function createMemory(rewrites: Rewrites, habits: Habits): Memory {
 }
 
 /** Mounted by everything PromptKit draws beside a Composer. */
-export function useMemory(memory: Memory): void {
+export function useMemory(memory: Memory, hostId: string): void {
   const device = useSettings(deviceMemory);
   const latest = useRef(device);
   latest.current = device;
-  useEffect(() => memory.lend(() => latest.current), [memory]);
+  // Layout effects end while a desktop tab is hidden: its storage stands still then, and every save would fail.
+  useLayoutEffect(() => memory.lend(() => latest.current, hostId), [memory, hostId]);
   const revision = device.status === "ready" || device.status === "invalid" ? device.revision : null;
-  useEffect(() => memory.sync(), [memory, device.status, revision]);
+  useLayoutEffect(() => memory.sync(), [memory, device.status, revision]);
 }

@@ -11,7 +11,7 @@ const listeners = new Set<() => void>();
 /** What Paseo keeps on this phone for the plugin; it outlives the app. */
 export const deviceStorage = {
   clear: () => documents.clear(),
-  size: () => [...documents.values()].reduce((total, { json }) => total + json.length, 0),
+  text: () => [...documents.values()].map(({ json }) => json).join("\n"),
 };
 
 /** Paseo's `useSettings` for a device-scoped document: read late, saved only against the newest revision. */

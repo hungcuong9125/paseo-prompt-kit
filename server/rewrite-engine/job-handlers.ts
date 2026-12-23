@@ -1,7 +1,7 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import {
   rewriteCancelRpc,
-  rewriteReceivedRpc,
+  rewriteSeenRpc,
   rewriteStartRpc,
   rewriteWatch,
   type RewriteOutcome,
@@ -27,7 +27,7 @@ async function agentTitle(paseo: PaseoApi, agentId: string | null): Promise<stri
   }
 }
 
-/** Serves start, watch, received and cancel over one set of rewrite jobs. Returns its cleanup. */
+/** Serves start, watch, seen and cancel over one set of rewrite jobs. Returns its cleanup. */
 export function serveRewriteJobs(
   server: PluginServerContext,
   settings: StoredSettings,
@@ -62,8 +62,8 @@ export function serveRewriteJobs(
     return { stopped: jobs.cancel(jobId) };
   });
 
-  server.handle(rewriteReceivedRpc, ({ jobId, away }) => {
-    notices.received(jobId, away);
+  server.handle(rewriteSeenRpc, ({ jobId }) => {
+    notices.drop(jobId);
     return {};
   });
 

@@ -80,10 +80,10 @@ export const rewriteCancelRpc = defineRpc({
   output: z.object({ stopped: z.boolean() }),
 });
 
-/** An app has the outcome. `away` when nobody is looking at that app, so the person is told. */
-export const rewriteReceivedRpc = defineRpc({
-  name: "prompt-kit.rewrite.received",
-  input: z.object({ jobId: rewriteJobIdSchema, away: z.boolean() }),
+/** An app that someone is looking at has the outcome, so nobody needs a notification. */
+export const rewriteSeenRpc = defineRpc({
+  name: "prompt-kit.rewrite.seen",
+  input: z.object({ jobId: rewriteJobIdSchema }),
   output: z.object({}),
 });
 

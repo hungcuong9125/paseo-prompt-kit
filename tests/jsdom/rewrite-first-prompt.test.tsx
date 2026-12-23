@@ -153,6 +153,160 @@ describe.each(["draft", "new-workspace"] as const)("the first prompt of an agent
   });
 });
 
+describe.each([
+  ["a phone", false],
+  ["a desktop", true],
+] as const)("a rewrite belongs to the prompt it was made from, on %s", (_device, desktop) => {
+  const WRITE_FIRST = "Rewrite prompt: Write your prompt first (off)";
+  const FRESH = desktop ? "Rewrite prompt" : READY_TO_REWRITE;
+
+  async function show(name: string): Promise<void> {
+    await app.openDraft("draft", name);
+    await app.openAgentSettings();
+  }
+
+  async function expectFirstHasIts(rewrite: string): Promise<void> {
+    await show("first");
+    expect(app.control()).toBe(desktop ? "Rewrite ready" : "Rewrite ready: Tap to read it");
+    await app.pressControl();
+    expect(app.text("first")).toBe(rewrite);
+    expect(app.modelCalls).toHaveLength(1);
+  }
+
+  beforeEach(async () => {
+    app = await openPaseo({ desktop });
+    await show("first");
+    await app.type(DRAFT);
+    await app.pressControl();
+    await app.open("agent-1");
+  });
+
+  it("while it runs: a new empty Composer neither shows it nor stops it", async () => {
+    await show("second");
+    expect(app.control()).toBe(WRITE_FIRST);
+    await app.type("w");
+    await app.type("write release notes");
+    await app.type("");
+    expect(app.modelCalls[0]!.aborted).toBe(false);
+    await app.answer(REWRITE);
+    expect(app.text("second")).toBe("");
+    await expectFirstHasIts(REWRITE);
+  });
+
+  it("while it runs: a Composer with other text neither shows it nor stops it", async () => {
+    await app.openDraft("draft", "second");
+    await app.type("write release notes");
+    await app.openAgentSettings();
+    expect(app.control()).toBe(FRESH);
+    await app.type("write release notes for spring");
+    expect(app.modelCalls[0]!.aborted).toBe(false);
+    await app.answer(REWRITE);
+    expect(app.toasts()).toEqual(["Rewrite ready. It waits where you started it."]);
+    expect(app.text("second")).toBe("write release notes for spring");
+    await expectFirstHasIts(REWRITE);
+  });
+
+  it("once it arrived: a new empty Composer does not offer it", async () => {
+    await app.answer(REWRITE);
+    await show("second");
+    expect(app.control()).toBe(WRITE_FIRST);
+    await app.type("w");
+    expect(app.control()).toBe(FRESH);
+    await expectFirstHasIts(REWRITE);
+  });
+
+  it("once it arrived: a Composer with other text does not offer it, and has its own", async () => {
+    await app.answer(REWRITE);
+    await app.openDraft("draft", "second");
+    await app.type("write release notes");
+    await app.openAgentSettings();
+    expect(app.control()).toBe(FRESH);
+    await expectFirstHasIts(REWRITE);
+    await show("second");
+    await app.pressControl();
+    await app.answer("Write the release notes, grouped by area.");
+    expect(app.text("second")).toBe("Write the release notes, grouped by area.");
+    expect(app.text("first")).toBe(REWRITE);
+  });
+});
+
+describe("whose rewrite it is, where the text alone would mislead", () => {
+  beforeEach(async () => {
+    app = await openPaseo({ desktop: true });
+    await app.openDraft("draft", "first");
+    await app.type(DRAFT);
+    await app.pressControl();
+  });
+
+  it("is not a second prompt's with the very same words", async () => {
+    await app.openDraft("draft", "second");
+    await app.type(DRAFT);
+    expect(app.control()).toBe("Rewrite prompt");
+    await app.type("");
+    expect(app.modelCalls[0]!.aborted).toBe(false);
+  });
+
+  it("is over once that prompt was sent", async () => {
+    await app.send();
+    expect(app.modelCalls[0]!.aborted).toBe(true);
+    await app.type(DRAFT);
+    expect(app.control()).toBe("Rewrite prompt");
+  });
+
+  it("is its own prompt's after the app was closed, by the exact text only", async () => {
+    await app.answer(REWRITE);
+    await app.settle(100);
+    await app.kill();
+    await app.reopen();
+    expect(app.control()).toBe("Undo or read the rewrite");
+    await app.openDraft("draft", "second");
+    await app.type(`${REWRITE} Now.`);
+    expect(app.control()).toBe("Rewrite prompt");
+    await app.openDraft("new-workspace");
+    await app.type(REWRITE);
+    expect(app.control()).toBe("Rewrite prompt");
+    await app.openDraft("draft", "first");
+    await app.pressControl();
+    await app.tap("Original");
+    await app.tap("Put original back");
+    expect(app.text()).toBe(DRAFT);
+  });
+
+  it("goes on after the app was closed, whatever is typed in another prompt that began with its words", async () => {
+    await app.settle(100);
+    await app.kill();
+    await app.reopen();
+    await app.openDraft("draft", "second");
+    await app.type(DRAFT);
+    await app.type(`${DRAFT} and more`);
+    await app.type("");
+    expect(app.modelCalls[0]!.aborted).toBe(false);
+    await app.answer(REWRITE);
+    expect(app.text("second")).toBe("");
+    await app.openDraft("draft", "first");
+    expect(app.control()).toBe("Rewrite ready");
+    await app.pressControl();
+    expect(app.text("first")).toBe(REWRITE);
+  });
+});
+
+describe("another prompt written in the same Composer while Agent settings were closed", () => {
+  it("is rewritten afresh", async () => {
+    app = await openPaseo();
+    await app.openDraft("new-workspace");
+    await app.type(DRAFT);
+    await app.openAgentSettings();
+    await app.pressControl();
+    await app.answer(REWRITE);
+    await app.closeAgentSettings();
+    await app.type("write release notes for the spring update");
+    await app.openAgentSettings();
+    expect(app.control()).toBe(READY_TO_REWRITE);
+    await app.pressControl();
+    expect(app.modelCalls[1]!.prompt).toContain("write release notes for the spring update");
+  });
+});
+
 describe("the first prompt when a rewrite takes its model from the Composer", () => {
   beforeEach(async () => {
     app = await openPaseo({ settings: { transport: "cli", modelMode: "current" } });
