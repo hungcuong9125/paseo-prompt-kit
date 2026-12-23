@@ -111,7 +111,7 @@ const SHOTS: Readonly<Record<string, Shot>> = {
     ),
     act: () => press('#after [data-testid="prompt-kit-sheet-action-general"]'),
   },
-  "0.8.0/reset-edited-general": {
+  "0.8.2/reset-edited-general": {
     values: { actionOverrides: { general: OWN_GENERAL } },
     view: <Settings />,
     act: () => press('[aria-label="Edit General"]'),
@@ -119,7 +119,7 @@ const SHOTS: Readonly<Record<string, Shot>> = {
     to: '[data-testid="prompt-kit-default-system"]',
     goesOn: true,
   },
-  "0.8.0/reset-to-default": {
+  "0.8.2/reset-to-default": {
     values: { actionOverrides: { general: OWN_GENERAL } },
     view: <Settings />,
     act: () => press('[aria-label="Edit General"]'),
