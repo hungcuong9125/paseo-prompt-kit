@@ -100,7 +100,7 @@ client/                          The app-side contribution
     selection.ts                   Pure: checks the dedicated/API selection (shared with the runner).
     api-endpoints.ts               Endpoint presets + validateEndpoint.
     model-filter.ts                Pure: narrows model options for the Filter models row.
-    action-samples.ts              Sample packs the Custom actions editor starts from.
+    action-samples.ts              Sample packs that Add prompt starts from.
     custom-actions.ts              Pure: editor JSON → a stored pack (parse, id checks, switch bookkeeping).
     sections/                      One file per section, shown based on Transport/Model source
       actions-section.tsx

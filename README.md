@@ -2,7 +2,7 @@
 
 PromptKit is a Paseo plugin that rewrites the prompt in your Composer before you send it. It adds a `Rewrite` pill above the Composer of a running agent, and an entry beside the first prompt of a new one, on phone, desktop and web. The rewrite replaces the Composer text in your own voice — first person, speaking to the agent — and keeps your language and every protected literal (URLs, absolute paths, shell commands, code blocks, model and tool names).
 
-![PromptKit rewriting a prompt in the Paseo Composer](docs/images/promptkit-promo.gif)
+![PromptKit rewriting a prompt in the Paseo Composer](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/promptkit-promo.gif)
 
 The rewrite runs one of three ways, chosen in Settings: the agent's own provider CLI with the model the Composer shows (the default), a provider CLI with a model you pick, or a direct request to an API you configure (OpenAI, Anthropic, Google Gemini, Cloudflare Workers AI, or anything speaking one of those protocols). A CLI runs headlessly in a temporary directory — no Paseo agent, no tab, no archive, no saved session — so your conversation never receives a rewrite turn.
 
@@ -55,9 +55,21 @@ Four more ship switched off. Turn them on under Settings → **Actions**:
 | Hand over | A clear handover: who does each job, who reports to whom, who is on duty until when, what must wait for you. |
 | Short and direct | The same message, as short as it can be without losing anything the agent needs. |
 
+![The Actions list in Settings: General and Review are switched on; QA check, Hand over and Short and direct are off](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/prompt-switches.png)
+
+*The pictures of screens in this README are the plugin's own screens, drawn from its code on a page outside the Paseo app, with invented text and settings. Inside the app the frame around them follows your theme.*
+
 **Your language stays.** With Output language on **Same as the prompt**, PromptKit works out which of the bundled languages your draft is in and names it to the model. An answer that is clearly in another language than your draft, or than the output language you chose, is refused and your draft is kept. When a draft is short or mixed, or in a language that is not bundled, PromptKit names none, and only the shared rules decide.
 
 **People keep their roles.** The shared rules, applied under every prompt including your own, keep the word you use for yourself, the word you use for the agent (anh, chị, em, 僕, 선배, ...), who does what for whom, who gets each report and who promised what. For a Vietnamese draft that uses anh/chị with em, PromptKit also checks the answer and refuses it, leaving your draft in place, when it replaces your word for yourself with "tôi" or "tớ", turns "em … giúp anh" into "anh … giúp em", or takes a report from the person it was meant for and sends it to someone else. It does not catch every slip: an order that comes back as a promise ("em nhắn" → "em sẽ nhắn"), and roles in other languages, rest on the rules and the model alone. Read the rewrite before you send it.
+
+![The same Vietnamese message before and after General: em still keeps watch for anh, and the others still report to em](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/rewrite-keeps-roles.png)
+
+*A handover to em in a running agent's Composer on a phone, before and after **Rewrite**. The answer is a recorded one, replayed to the screen: spelling and sentence breaks change, the people do not.*
+
+![A refused rewrite: the message reads "Your text is unchanged. The rewrite turned round who does something for whom; your draft was kept.", the draft is still in the Composer and Try again is above it](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/rewrite-refused.png)
+
+*An answer that began "Anh sẽ trực giúp em…", recorded under the old prompts and replayed to the same screen.*
 
 Edit a bundled prompt directly under Settings → **Prompts** → **Edit**, without creating another action. Use **Add prompt** in the same card only for a separate workflow.
 
@@ -124,13 +136,18 @@ paseo plugin install hungcuong9125/paseo-prompt-kit --ref v0.8.0
 
 Open PromptKit's settings from Paseo Settings → Plugins → the `…` menu on `prompt-kit` → **Settings**. The bar at the top reports configuration readiness and the selected path, not provider availability or generation success, and holds **Save** / **Discard** once something has changed. Nothing is written until Save.
 
-![PromptKit settings with the default path: Provider CLI, current agent model, output in the prompt's language](docs/images/settings-provider-cli.png)
+![PromptKit settings as they start: General on and four prompts off, the Prompts list, Provider CLI, current agent model, output in the prompt's language, and the prompts kept on this device](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/settings-provider-cli.png)
 
 The screen reads top to bottom in setup order:
 
 1. **Actions** — one switch per action, bundled or custom; up to 6 can be on. With one enabled action, **Rewrite** runs it at once; with two or more it asks which; with none it is not shown. Saving updates every open Paseo app.
-2. **Prompts** — the bundled prompts, your custom prompts and **Add prompt** share one card. Press **Edit** beside General to change its rewrite and task instructions directly, then **Save**. Its identity stays `general`: editing does not create another action or turn the direct button into a menu. **Discard** removes unsaved edits. An update never changes a prompt you edited: it stays marked **Default · Modified** and keeps your text, under the updated shared rules. To switch to the new bundled text, open **Edit**, press **Reset to bundled default**, confirm, then **Save**; copy your text first if you want to keep it. The reset removes only that prompt's edit, not endpoint or model settings. Core rules remain visible and read-only.
-   **Add prompt** creates an optional additional action, written as action-pack JSON. It opens a sample (Blank template, Find the cause, Plan first, Testable requirements, Handoff note, or a copy of one of yours); change the id, title and instructions, press **Apply** to check the JSON, then **Save**. Apply or cancel the custom editor before saving other settings. Existing custom actions are not automatically deleted or merged into General.
+2. **Prompts** — the bundled prompts, your custom prompts and **Add prompt** share one card. Press **Edit** beside General to change its rewrite and task instructions directly, then **Save**. Its identity stays `general`: editing does not create another action, so with General alone switched on **Rewrite** still runs at once instead of asking which action to use. **Discard** removes unsaved edits. An update never changes a prompt you edited: it stays marked **Default · Modified** and keeps your text, under the updated shared rules. To switch to the new bundled text, open **Edit**, press **Reset to bundled default**, confirm, then **Save**; copy your text first if you want to keep it. The reset removes only that prompt's edit, not endpoint or model settings. Core rules remain visible and read-only.
+
+   ![The Prompts list with General marked Default · Modified and its editor open on a person's own instructions](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/reset-edited-general.png)
+
+   ![The end of the same editor: the last of the read-only core rules, then Reset to bundled default and Close editor](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/reset-to-default.png)
+
+   **Add prompt** creates an optional additional action, written as action-pack JSON. It opens a sample (Blank template, Find the cause, Plan first, Testable requirements, Handoff note, or a copy of one of yours); change the id, title and instructions, press **Apply** to check the JSON, then **Save**. Apply or cancel the prompt you are editing before saving other settings. Prompts you added are never deleted or merged into General by themselves.
 3. **Rewrite engine** — Transport, Model source (Provider CLI only) and Output language. Every other section appears only when these need it.
 4. **Dedicated model** (Provider CLI with Dedicated model) or **API endpoint** (Direct API).
 5. **Advanced** (collapsed) — timeout, debug log and the two per-provider overrides.
@@ -190,7 +207,7 @@ On `Direct API`, an agent whose provider is mapped under **Advanced → Endpoint
 
 Choose an endpoint — presets and your saved custom endpoints are listed A–Z (Anthropic, Cloudflare Workers AI, Google Gemini, Groq, Local server, OpenAI, OpenRouter), with **Custom endpoint…** last — fill in the base URL, pick a **Key source** (see [API keys](#api-keys)), and press **Test**. A successful test fills the **Model** list from the endpoint; the rewrite refuses a model outside that list. When a list has more than 8 models, a **Filter models** row above Model narrows the dropdown by name or id; the saved model always stays in it. Save is blocked while the endpoint cannot work (for example an empty base URL), with the reason in the status bar. Endpoint IDs must be unique across the settings draft: the pre-save check rejects duplicates so endpoint selections and provider mappings cannot become ambiguous.
 
-![PromptKit settings on Direct API with the Google Gemini endpoint: key source, connection test, model filter and model](docs/images/settings-direct-api.png)
+![The Rewrite engine and API endpoint sections on Direct API with the Google Gemini endpoint: base URL, key source, key variable, connection test and model](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/settings-direct-api.png)
 
 ### Advanced
 
@@ -305,9 +322,9 @@ Example — a Google Gemini endpoint with `gemini-2.5-flash-lite`, from the sett
 
 **Fast, stable-quality testing.** For a quick feedback loop while trying out actions or a
 custom action pack, Groq's `openai`-protocol endpoint with `qwen/qwen3.8-27b` returns a rewrite
-in roughly 1–2 seconds and holds up well against the `General` action's instruction-shape and
-protected-literal checks — a good default before switching to a slower, higher-quality model for
-the final pass. Example, from the settings document:
+in roughly 1–2 seconds and kept who does what in our Vietnamese handover drafts under the 0.8.0
+`General`. It can lose a sentence when it translates; see Known limits in
+[CHANGELOG.md](CHANGELOG.md). Switch to a slower, higher-quality model for the final pass. Example, from the settings document:
 
 ```json
 {

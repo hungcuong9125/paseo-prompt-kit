@@ -22,8 +22,8 @@ General rules (from `AGENTS.md`):
 Full guide: `docs/guides/action-packs.md`.
 
 **Result:** one more choice behind **Rewrite**, running through the same path as `general`, **no
-TypeScript edits**. A personal action needs no file at all: Settings → Custom actions stores the
-same JSON in settings.
+TypeScript edits**. A personal action needs no file at all: Settings → Prompts → Add prompt
+stores the same JSON in settings.
 
 1. Copy the template `docs/templates/action-pack.template.json` to `shared/packs/<id>.json`.
    `id` matches `^[a-z][a-z0-9-]*$` and matches the file name.

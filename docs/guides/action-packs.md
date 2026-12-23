@@ -4,9 +4,9 @@ An Action is one thing PromptKit can do to a prompt, e.g. "General". Each Action
 is **one JSON file** under `shared/packs/`. Core loads, validates, and runs it through the exact
 same path as the built-in `general` action; you don't touch the engine, validator, RPC, or UI.
 
-For an action only you use, you don't need this guide: Settings → **Custom actions** takes the same
-JSON, checks it against the same schema, and stores it in settings, with no build. This guide is
-for an action that ships with the plugin.
+For an action only you use, you don't need this guide: Settings → **Prompts** → **Add prompt**
+takes the same JSON, checks it against the same schema, and stores it in settings, with no build.
+This guide is for an action that ships with the plugin.
 
 ## Step 1 — Create the file from the template
 
