@@ -77,7 +77,7 @@ The array's order is the menu's order and Settings' order.
   already makes the rewrite follow the draft's language, and few-shot text in one language
   pulls a small model towards that language. If you add examples, say they are in English only
   to show the shape, as `general.json` does. `General` keeps one deliberate exception, a last
-  example whose draft uses kinship terms of address and mixes Vietnamese and English. After any
+  example whose draft is written in two languages at once. After any
   change to the contract's **Language** block or to that example, run the mixed-draft cases and
   an English draft on a live model: each can pull the other into the wrong language.
 - Wraps `task` and the author's draft in `<task>` / `<draft>` and escapes fake delimiter
@@ -88,7 +88,8 @@ The array's order is the menu's order and Settings' order.
 - Checks protected literals (paths, URLs, commands, code, model/tool names) — losing a literal
   rejects the rewrite, regardless of what the pack says.
 - Refuses a rewrite that is clearly in another language than the one asked for.
-- Refuses a Vietnamese rewrite that turns anh/chị and em round (`server/rewrite-engine/role-guard.ts`).
+- Refuses a rewrite that swaps who does what for whom, in Vietnamese drafts only
+  (`server/rewrite-engine/role-guard.ts`).
 - Rejects an answer that has a preface, a refusal, commentary, or wraps the whole reply in a
   code fence.
 

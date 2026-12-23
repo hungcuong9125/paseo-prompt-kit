@@ -2,7 +2,7 @@
  * Stand-in for what the Paseo app gives a plugin: React Native primitives, settings rows, theme and toast.
  * Sizes and colours follow the app's dark theme; the words in a picture come from the plugin's own screens.
  */
-import { Children, createElement, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type Ref } from "react";
+import { Children, createElement, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import type { PluginTheme } from "@getpaseo/plugin";
 import type {
   SettingsActionProps,
@@ -178,44 +178,12 @@ export const SettingsAction = ({ actionLabel, onPress, disabled, ...row }: Setti
   </SettingsRow>
 );
 
-let toast: string | null = null;
-const listeners = new Set<() => void>();
+/** No picture shows a message, so one that turns up is a fault in the picture. */
 const say = (message: string) => {
-  toast = message;
-  for (const listener of listeners) listener();
+  throw new Error(message);
 };
 const toastApi = { show: say, error: say };
 export const useToast = () => toastApi;
-
-const followToast = (listener: () => void) => {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-};
-
-/** The app's error toast, holding whatever the plugin last passed to `useToast()`. */
-export function Toast() {
-  const message = useSyncExternalStore(followToast, () => toast);
-  if (message === null) return null;
-  return (
-    <div
-      data-toast=""
-      style={{
-        display: "flex",
-        alignItems: "center",
-        gap: 8,
-        padding: "8px 12px",
-        border: "1px solid #c44a55",
-        borderRadius: 16,
-        background: c.surface0,
-        lineHeight: 1.35,
-        boxShadow: "0 4px 12px #0006",
-      }}
-    >
-      <Icon path={`${CIRCLE}M12 8v4M12 16h.01`} size={16} color={c.statusDanger} />
-      {message}
-    </div>
-  );
-}
 
 /** What the plugin reads from the app: a settings document and the daemon's answers, both set by a picture. */
 export const daemon: { settings: unknown; answer(name: string, input: unknown): unknown } = {
