@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.8.1 - 2026-12-23
+
+Documentation only. The plugin's code is the same as in 0.8.0.
+
+- The README is rewritten: what PromptKit does, install, first use, the five prompts, settings,
+  keys and limits, with an English example.
+- The long reference moved to [docs/SETTINGS.md](docs/SETTINGS.md),
+  [docs/API-KEYS.md](docs/API-KEYS.md) and [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md).
+
 ## 0.8.0 - 2026-12-23
 
 This version changes the default prompt for everyone and fixes rewrites that turned people's
