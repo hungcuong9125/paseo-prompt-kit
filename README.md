@@ -361,7 +361,7 @@ Every one of these leaves the Composer text untouched.
 - PromptKit can't tell a sent prompt from one you emptied by hand, so **Last rewrite** stays after both.
 - A finished rewrite is held in the daemon's memory. If Paseo or the plugin restarts before it was picked up, PromptKit says so and you try again.
 - Paseo tells a plugin about a keystroke once it is drawn. A letter typed in the very instant the rewrite lands (one frame, under 20 ms) can be replaced with it.
-- Only `General` ships. Any other action is a custom action you write in Settings, or a pack you bundle as a JSON file — see `docs/EXTENDING.md`.
+- Five prompts ship. Any other is one you add under Settings → **Prompts**, or a pack you bundle as a JSON file — see `docs/EXTENDING.md`.
 - A rewrite has at most 27 seconds. The API transport does not stream, and a slow CLI model can take longer (`opencode` with `zcode/glm-5.3-flash` took about 33 s); PromptKit then reports its own timeout. Use a faster model or the Direct API transport.
 - No OAuth or token refresh: an endpoint uses a static key. A provider that needs an interactive login is better served by the CLI transport.
 

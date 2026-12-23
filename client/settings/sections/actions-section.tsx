@@ -26,7 +26,7 @@ export function ActionsSection({ actions, rejected, error, values, disabled, pat
   return (
     <SettingsSection
       title="Actions"
-      info={`With one enabled action, Rewrite runs it at once; with two or more it asks which. Up to ${MAX_ENABLED_ACTIONS} can be on. Add your own under Custom actions.`}
+      info={`With one enabled action, Rewrite runs it at once; with two or more it asks which. Up to ${MAX_ENABLED_ACTIONS} can be on. Add your own under Prompts.`}
     >
       <SettingsCard>
         {error !== null ? (
@@ -42,7 +42,7 @@ export function ActionsSection({ actions, rejected, error, values, disabled, pat
         ) : actions.length === 0 ? (
           <SettingsRow
             label="No action pack is loaded"
-            hint="Add one under Custom actions below."
+            hint="Add one under Prompts below."
           />
         ) : actions.length === 1 && enabledCount === 1 ? (
           <SettingsRow label={actions[0]!.title} hint={`Always on · ${hintFor(actions[0]!)}`} />

@@ -95,7 +95,7 @@ function ReadyScreen({ settings, theme, layout }: { settings: ReadySettings } & 
   const { values } = draft;
   const disabled = draft.saving;
   const [pendingEditor, setPendingEditor] = useState(false);
-  const saveDraft = { ...draft, problem: draft.problem ?? (pendingEditor ? "Apply or cancel the custom action editor before saving." : null) };
+  const saveDraft = { ...draft, problem: draft.problem ?? (pendingEditor ? "Apply or cancel the prompt you are editing before saving." : null) };
 
   const enabledCount =
     catalogs.actions === null ? null : enabledActions(catalogs.actions, values).length;

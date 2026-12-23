@@ -153,13 +153,15 @@ export const pluginUiMock = {
     createElement("i", { "data-icon": name, style: { color } }),
   SettingsSection: ({
     title,
+    info,
     trailing,
     children,
   }: {
     title: string;
+    info?: string;
     trailing?: ReactNode;
     children?: ReactNode;
-  }) => createElement("section", { "data-title": title }, trailing ?? null, children),
+  }) => createElement("section", { "data-title": title, "data-info": info }, trailing ?? null, children),
   SettingsCard: ({ children }: { children?: ReactNode }) =>
     createElement("div", { "data-card": "" }, children),
   SettingsRow: ({
