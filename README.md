@@ -10,7 +10,7 @@ Write your prompt the way it comes out. PromptKit rewrites it into a clear messa
 - **Your chat stays clean.** The rewrite runs outside your conversation: no extra turn, tab or saved session.
 - **Your choice of model.** Use the agent's own CLI and model, another CLI model, or an API such as OpenAI, Anthropic, Google Gemini, Groq, OpenRouter, Cloudflare Workers AI or a local server.
 
-![The same message before and after General. Before: one lowercase run of text about a broken export. After: clear sentences, with the file path, the column-order limit, who receives the test results and the time unchanged](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/0.8.0/rewrite-keeps-roles.png)
+![The same message before and after General. Before: one lowercase run of text about a broken export. After: clear sentences, with the file path, the column-order limit, who receives the test results and the time unchanged](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/0.8.0/english-before-after.png)
 
 *A real answer from `qwen/qwen3.8-27b` to an invented draft, replayed to PromptKit's mobile sheet. The pictures of screens on this page are drawn from the plugin's own code outside the Paseo app, so the frame around them looks a little different in the app.*
 
