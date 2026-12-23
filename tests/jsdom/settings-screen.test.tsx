@@ -868,6 +868,24 @@ describe("editable default prompts", () => {
     expect(view.querySelector<HTMLTextAreaElement>('[data-testid="prompt-kit-default-system"]')?.value).not.toBe("Unsaved rules");
   });
 
+  // The host pads its own rows; whatever else sits in a card has to bring the same margin.
+  it("keeps the whole editor off the card's edges", async () => {
+    holder.state = readyState({ actionOverrides: { general: { system: "Custom", task: "Rewrite" } } });
+    const view = await render(true);
+    await pressAction(view, "General");
+    const padded = (from: Element): boolean => {
+      for (let at = from.parentElement; at !== null && at !== view; at = at.parentElement) {
+        if (parseFloat(at.style.paddingLeft) >= 16 && parseFloat(at.style.paddingRight) >= 16) return true;
+      }
+      return false;
+    };
+    const buttons = Array.from(view.querySelectorAll("button")).filter((button) => /Close editor|Reset to bundled/.test(button.textContent ?? ""));
+    const fields = Array.from(view.querySelectorAll('[data-testid="prompt-kit-default-system"], [data-testid="prompt-kit-default-task"]'));
+    const texts = Array.from(view.querySelectorAll("*")).filter((node) => node.childElementCount === 0 && /^(Rewrite instructions|Task instruction|Use Save or Discard)/.test(node.textContent ?? ""));
+    expect([buttons.length, fields.length, texts.length]).toEqual([2, 2, 3]);
+    expect([...buttons, ...fields, ...texts].filter((node) => !padded(node)).map((node) => node.textContent?.slice(0, 30))).toEqual([]);
+  });
+
   it("confirms reset of only the instructions and retains endpoints", async () => {
     holder.state = readyState({ actionOverrides: { general: { system: "Custom", task: "Rewrite" } }, apiEndpoints: [GEMINI], outputLanguage: "vi" });
     holder.save.mockResolvedValue(true); const view = await render(true);

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.2 - 2026-12-23
+
+### Fixed
+
+- Settings: the editor of a bundled prompt has the same margin as the rows around it, instead of
+  touching the edges of its card.
+
 ## 0.8.1 - 2026-12-23
 
 Documentation only. The plugin's code is the same as in 0.8.0.
