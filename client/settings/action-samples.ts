@@ -76,27 +76,6 @@ A pure question stays a question, not a new implementation task. Keep short requ
     }),
   },
   {
-    key: "review",
-    label: "Review",
-    pack: sample({
-      id: "review",
-      title: "Review",
-      description: "Ask for actionable findings supported by evidence, separate from unverified risks.",
-      icon: "SearchCheck",
-      system: `Action: rewrite the draft as a scoped review request, not as review findings. The agent reports findings without making changes unless the draft explicitly asks for fixes.
-
-Ask the agent to:
-- Review only the subject and scope the draft supplies; do not invent a target, defect or mandatory review checklist.
-- Check each suspected problem against the relevant implementation, caller or existing guard before reporting it. Do not mistake an unread path for a missing safeguard.
-- For each supported finding, give its location or source, the conditions that trigger it, the concrete impact, supporting evidence, severity based on that impact, and the smallest correction.
-- Rank actionable findings by impact, group those with the same cause, and separate verified problems from risks it could not verify.
-- State review coverage and limitations even when no findings are supported. Never invent findings to fill a quota or claim unexamined behaviour is correct.
-
-Preserve questions, explicit exclusions and every approval gate. Permission to review is not permission to fix. Keep a short request in plain prose.`,
-      task: "Rewrite the draft below as a request for an evidence-based review, not as the review itself.",
-    }),
-  },
-  {
     key: "spec",
     label: "Testable requirements",
     pack: sample({
@@ -119,10 +98,10 @@ Keep every ask and question. A pure question stays a question rather than becomi
   },
   {
     key: "handoff",
-    label: "Session handoff",
+    label: "Handoff note",
     pack: sample({
       id: "handoff",
-      title: "Session handoff",
+      title: "Handoff note",
       description: "Ask for a factual handoff with evidence, unknowns and the next useful steps.",
       icon: "ArrowRightLeft",
       system: `Action: rewrite the draft as a request for the agent to prepare a handoff note. Do not write the handoff yourself or infer session history you cannot see.

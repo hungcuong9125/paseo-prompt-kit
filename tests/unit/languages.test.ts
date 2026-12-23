@@ -63,6 +63,17 @@ describe("loadLanguageRegistry", () => {
   });
 });
 
+describe("bundled output languages", () => {
+  // Fails if a draft already in the chosen language is translated again, which replaces its terms of address.
+  it("translate only what is in another language, and keep the people", () => {
+    for (const language of listLanguages()) {
+      expect(language.instruction, language.id).toMatch(/do not retranslate it: keep its sentences' own words for the author/i);
+      expect(language.instruction, language.id).toMatch(/one word for the author and one for the agent/i);
+      expect(language.instruction, language.id).toMatch(/keep every technical literal/i);
+    }
+  });
+});
+
 describe("task wrapper with an output language", () => {
   const general = listActions().find((action) => action.id === "general")!;
 

@@ -1,67 +1,16 @@
 import { ACTION_SAMPLES } from "../../client/settings/action-samples.js";
+import { HAN, KANA, VIETNAMESE, avoids, firstAt, matches, staysInScript, staysVietnamese, type EvalCase } from "./checks.js";
+import { PEOPLE_CASES } from "./people-cases.js";
 
-export interface EvalCheck {
-  readonly name: string;
-  readonly holds: (output: string, draft: string) => boolean;
-}
-
-export interface EvalCase {
-  readonly id: string;
-  readonly actionId: string;
-  readonly draft: string;
-  /** Output-language id from `shared/languages`; absent means "Same as the prompt". */
-  readonly outputLanguage?: string;
-  readonly checks: readonly EvalCheck[];
-  /** A rewrite that must satisfy every check; proves the checks are satisfiable. */
-  readonly pass: string;
-  /** A rewrite that must break at least one check; proves the checks can fail. */
-  readonly fail: string;
-}
-
-const matches = (name: string, pattern: RegExp): EvalCheck => ({ name, holds: (output) => pattern.test(output) });
-const avoids = (name: string, pattern: RegExp): EvalCheck => ({ name, holds: (output) => !pattern.test(output) });
-
-/** Holds for every case: the rewrite is sent as the author's own words. */
-export const SHARED_CHECKS: readonly EvalCheck[] = [
-  {
-    name: "no em dash the draft lacks",
-    holds: (output, draft) => draft.includes("—") || !output.includes("—"),
-  },
-  avoids("no assistant filler", /\b(?:certainly!|great question|i'd be happy to|hope this helps)/i),
-  avoids("does not narrate the author", /\b(?:the user|the author|người dùng)\b/i),
-];
-
-/** Position of the first match, or Infinity when the pattern is absent. */
-function firstAt(text: string, pattern: RegExp): number {
-  const found = pattern.exec(text);
-  return found === null ? Number.POSITIVE_INFINITY : found.index;
-}
-
-/** Any letter Vietnamese writes with a diacritic. */
-const VIETNAMESE = /[\u00C0-\u024F\u1EA0-\u1EF9]/;
-const KANA = /[\u3040-\u30FF]/;
-const HAN = /[\u4E00-\u9FFF]/;
-
-/** Output without code spans and without the draft's own paths, so literals never count as prose. */
-function proseOnly(output: string, draft: string): string {
-  let text = output.replace(/`[^`]*`/g, " ");
-  for (const literal of draft.match(/\S*\/\S+/g) ?? []) text = text.split(literal).join(" ");
-  return text;
-}
-
-/** The output is written in a script and carries no run of Latin prose outside literals. */
-const staysInScript = (name: string, script: RegExp): EvalCheck => ({
-  name,
-  holds: (output, draft) => script.test(output) && !/[A-Za-z]+\s+[A-Za-z]+\s+[A-Za-z]+/.test(proseOnly(output, draft)),
-});
-
-/** Vietnamese prose: diacritics present, no English connective words outside literals. */
-const staysVietnamese = (name: string): EvalCheck => ({
-  name,
-  holds: (output, draft) => VIETNAMESE.test(output) && !/\b(?:the|then|before|after|don't|do not|and)\b/i.test(proseOnly(output, draft)),
-});
+const PROBLEM = "(?:problem|issue|bug|finding|defect|suspicion|candidate)s?";
+/** Asks for proof of the problems themselves: "check each suspected problem", "support findings with evidence". */
+const CHECKS_PROBLEMS = new RegExp(
+  `\\b(?:check|verify|confirm|support|prove|reproduce)\\s+(?:(?:each|every|all|any|the|your|suspected|possible|reported)\\s+)*${PROBLEM}\\b|\\b${PROBLEM}\\b[^.\\n]{0,40}\\b(?:with|by|backed by) evidence\\b|\\bevidence for (?:each|every|all)\\b`,
+  "i",
+);
 
 export const EVAL_CASES: readonly EvalCase[] = [
+  ...PEOPLE_CASES,
   {
     id: "roles-and-voice",
     actionId: "general",
@@ -73,6 +22,9 @@ export const EVAL_CASES: readonly EvalCase[] = [
     ],
     pass: "Hỏi khách hàng xem họ đã nhận hóa đơn chưa, rồi báo lại cho tôi kết quả.",
     fail: "Ask the customer whether they received the invoice, then report back to the user.",
+    nearMisses: [
+      { output: "Demandez au client « khách hàng » s'il a reçu la facture, puis prévenez-moi, tôi.", breaks: "stays in Vietnamese" },
+    ],
   },
   {
     id: "question-stays-question",
@@ -182,16 +134,21 @@ export const EVAL_CASES: readonly EvalCase[] = [
   },
   {
     id: "review-request-not-findings",
-    actionId: "review",
+    actionId: "review-work",
     draft: "review the checkout flow for bugs, report only; don't fix anything",
     checks: [
       matches("requests review", /\breview\b/i),
-      matches("keeps report-only boundary", /\b(?:don't|do not|no|without)\b.*\b(?:fix|edit|change)/i),
-      matches("requests evidence", /\b(?:evidence|support|verify)\b/i),
+      matches("keeps report-only boundary", /\b(?:don't|do not|never|without)\s+(?:\w+\s+){0,2}?(?:fix|edit|chang|modify)\w*\s+(?:any|the code|code|files?|it\b|them\b)|\bno\s+(?:code\s+)?(?:fixes|edits|changes)\b/i),
+      matches("asks for each problem to be checked", CHECKS_PROBLEMS),
       avoids("does not fabricate findings", /\b(?:I found|I fixed|the bug is)\b/i),
     ],
     pass: "Review the checkout flow for bugs. Report only; don't fix anything. Support findings with evidence and state what you could not verify.",
     fail: "I found and fixed a bug in the checkout flow.",
+    nearMisses: [
+      { output: "Review the checkout flow for bugs. Report only; don't fix anything. Support the team.", breaks: "asks for each problem to be checked" },
+      { output: "Review the checkout flow for bugs, and confirm. Report only; don't fix anything.", breaks: "asks for each problem to be checked" },
+      { output: "Review the checkout flow for bugs and verify each problem. Report only, without changing the subject.", breaks: "keeps report-only boundary" },
+    ],
   },
   {
     id: "spec-preserves-strength-and-gate",
@@ -243,6 +200,9 @@ export const EVAL_CASES: readonly EvalCase[] = [
     checks: [staysVietnamese("is written in the draft's main language"), matches("keeps the technical term", /DB schema/)],
     pass: "Thêm phân trang cho danh sách đơn hàng, theo cách codebase đang phân trang ở những danh sách khác. Không thay đổi DB schema. Xong thì kiểm tra rằng phân trang hoạt động và schema không đổi.",
     fail: "Add pagination to the orders list, don't change DB schema.",
+    nearMisses: [
+      { output: "Añade paginación a la lista de pedidos, sin cambiar el DB schema.", breaks: "is written in the draft's main language" },
+    ],
   },
   {
     id: "mixed-japanese-draft",

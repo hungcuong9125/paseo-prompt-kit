@@ -40,7 +40,8 @@ index.server.ts                  Registers settings, RPCs and subscriptions; the
 shared/                          Contract shared by both bundles
   packs/                         ★ ACTION PACKS — plain data, one JSON per action
     index.ts                       Static barrel: the list of bundled packs.
-    general.json                   The default `general` pack: a clear, executable instruction with done criteria, no invented facts.
+    general.json                   The default `general` pack: the same message from the same person, clear and easy to act on.
+    review-work.json, qa-check.json, hand-over.json, short-direct.json   Bundled, off by default.
   languages/                     ★ OUTPUT LANGUAGES — plain data, one JSON per language
     index.ts                       Static barrel; `source` (keep the original language) is the built-in default.
     en.json, vi.json
@@ -49,10 +50,10 @@ shared/                          Contract shared by both bundles
     schema.ts                      The Action Pack v1 contract (zod strict) + ACTION_ID_PATTERN.
     loader.ts                      Turns the barrel into a registry; a broken pack is rejected on its own.
     registry.ts                    Effective registry: bundled packs with validated instruction overrides + custom packs; resolveAction / summarizeActions.
-    rewrite-contract.ts            Core's rewrite contract (author's voice, boundary, output), placed ahead of every pack's system text.
+    rewrite-contract.ts            Core's rewrite contract (voice, people, meaning, boundary, language, output), placed ahead of every pack's system text.
     enabled.ts                     Set E: actions that are loaded and enabled by the user; at most MAX_ENABLED_ACTIONS (6).
     wrapper.ts                     Core's injection boundary: <task>/<draft> + escaping;
-                                   inserts "Output language: …" into <task> when an output language is set.
+                                   inserts "Output language: …" into <task> for the chosen language, else the draft's own.
   settings.ts                    Host-scoped settings schema + the TIMEOUT_MS constants.
   rpc.ts                         Every RPC and subscription contract (section 5).
   api-protocol.ts                The list of API protocols and the schema for one endpoint.
@@ -119,7 +120,10 @@ server/                          The daemon-side contribution
     run-action.ts                  Runs one enabled action over one prompt; logs the outcome, never content.
     jobs.ts                        The rewrites this daemon runs, and the last 50 that ended, an hour at most.
     job-handlers.ts                Serves start, cancel, seen and watch over those jobs.
-    output-validator.ts            Rejects preface/refusal/commentary/lost literals.
+    output-validator.ts            Rejects preface/refusal/commentary/lost literals/turned roles/wrong language.
+    answer-language.ts             Decides which language a rewrite must be in, with the instruction for it.
+    draft-language.ts              Tells which bundled language a text is written in, or that it is unclear.
+    role-guard.ts                  Finds a rewrite that turned the people of a Vietnamese draft round.
   model-resolver/                Decides the provider/model/thinking option and transport for a request
     resolver.ts                    Three paths: current-CLI, dedicated-CLI, API (mapped provider or selected endpoint). Fails closed.
     provider-catalog.ts            Reads the daemon catalog + availability state.
@@ -149,7 +153,7 @@ pill press
        │                                                     buildSystemPrompt + buildTaskPrompt
        │                                          engine: resolveTarget ──► resolver (3 paths)
        ◄── limitMs ───────────────────────────────       transports/cli | transports/api
-       └─ prompt-kit.rewrite.watch ◄───────────── outcome  output-validator (protected literals)
+       └─ prompt-kit.rewrite.watch ◄───────────── outcome  output-validator (protected literals, roles, language)
             └─ prompt === source ? setPrompt(rewrite) : keep it as "Rewrite ready"
                                                  ← never auto-sends
 ```
@@ -177,8 +181,8 @@ packs keep working, no default action.
 
 The rewrite contract and the injection boundary belong to Core (`rewrite-contract.ts`,
 `wrapper.ts`); packs must not restate or wrap them. The contract fixes the voice for every
-action: the output is sent as the author's own words, so it keeps the author's first person,
-speaks to the agent directly, and never narrates "the user". A pack's `system` holds only what
+action: the output is sent as the author's own words, so it keeps the author's own word for
+themself and for the agent, who does what for whom, and never narrates "the user". A pack's `system` holds only what
 its action changes. Prompt instructions come from bundled packs or user-authored settings, unlike
 `<draft>`, which is untrusted data. Bundled instruction overrides preserve the pack id and
 execution modes. Listing and execution resolve through the same effective registry.

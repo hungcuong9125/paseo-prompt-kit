@@ -112,8 +112,8 @@ path) a line in the status bar.
 
 1. `shared/settings.ts`: add the field with a `.default(...)` so `{}` still parses. Don't
    change `version`.
-2. If the field decides whether rewrite can run: update `client/settings/selection.ts` (shared
-   with `rewrite-runner`) and `server/model-resolver/resolver.ts` — both sides must reject for
+2. If the field decides whether rewrite can run: update `client/settings/selection.ts` (what
+   the status bar says) and `server/model-resolver/resolver.ts` — both sides must reject for
    the same reason.
 3. UI:
    - A field that belongs to an existing section → add a row to that section.

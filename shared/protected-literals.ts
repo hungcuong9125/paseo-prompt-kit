@@ -271,8 +271,26 @@ const TOOL_NAMES = [
 
 const TOOL_CONTEXT_WORDS = ["tool", "tools", "toolkit"] as const;
 
-const FENCE_PATTERN = /```[^\n]*\n([\s\S]*?)```/g;
 const INLINE_PATTERN = /`([^`\n]+)`/g;
+
+/** What a rule needs of a match: where it starts, the whole of it and its groups. */
+type LiteralMatch = readonly (string | undefined)[] & { readonly index: number };
+
+/**
+ * The matches of the fenced-code rule, found by walking forward once. As a pattern it reads
+ * to the end of the text again for every fence that is never closed.
+ */
+function* fencedMatches(text: string): Generator<LiteralMatch> {
+  let from = 0;
+  for (;;) {
+    const open = text.indexOf("```", from);
+    const lineEnd = open === -1 ? -1 : text.indexOf("\n", open + 3);
+    const close = lineEnd === -1 ? -1 : text.indexOf("```", lineEnd + 1);
+    if (close === -1) return;
+    from = close + 3;
+    yield Object.assign([text.slice(open, from), text.slice(lineEnd + 1, close)], { index: open });
+  }
+}
 
 /**
  * Builds an alternation from a closed vocabulary. Each entry is regex-escaped so
@@ -286,32 +304,71 @@ function alternate(alternatives: readonly string[]): string {
     .join("|");
 }
 
-/** Ranges of the text that are code: fenced bodies and inline spans. */
-function codeRanges(text: string): readonly (readonly [number, number])[] {
-  const ranges: [number, number][] = [];
-  for (const match of text.matchAll(FENCE_PATTERN)) {
-    const body = match[1] ?? "";
-    const start = match.index + match[0].indexOf(body);
-    ranges.push([start, start + body.length]);
+/** Index of the last entry whose start is at or before `position`, or -1. */
+function lastAtOrBefore(starts: readonly number[], position: number): number {
+  let low = 0;
+  let high = starts.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if (starts[middle]! <= position) low = middle + 1;
+    else high = middle;
   }
-  for (const match of text.matchAll(INLINE_PATTERN)) {
-    const start = match.index + 1;
-    const end = start + (match[1]?.length ?? 0);
-    if (ranges.some(([from, to]) => start >= from && start < to)) continue;
-    ranges.push([start, end]);
-  }
-  return ranges;
+  return low - 1;
 }
 
-function isCodeContext(
-  ranges: readonly (readonly [number, number])[],
-  start: number,
-): boolean {
-  return ranges.some(([from, to]) => start >= from && start < to);
+type Range = readonly [number, number];
+
+/** Whether a position lies in one of `ranges`, which are in order and never overlap. */
+function rangeLookup(ranges: readonly Range[]): (position: number) => boolean {
+  const starts = ranges.map(([from]) => from);
+  return (position) => {
+    const range = ranges[lastAtOrBefore(starts, position)];
+    return range !== undefined && position < range[1];
+  };
+}
+
+/** What the shape rules ask about a place in the text. */
+interface TextContext {
+  /** Inside a fenced body or an inline span. */
+  readonly isCode: (position: number) => boolean;
+  /** Whether the line at `position` holds one of `words` as a whole word. */
+  readonly lineHas: (position: number, words: readonly string[]) => boolean;
+}
+
+function codeLookup(text: string): TextContext["isCode"] {
+  const fenced = Array.from(fencedMatches(text), (match): Range => {
+    const end = match.index + match[0]!.length - 3;
+    return [end - match[1]!.length, end];
+  });
+  const inFence = rangeLookup(fenced);
+  const inline = Array.from(text.matchAll(INLINE_PATTERN), (match): Range => [
+    match.index + 1,
+    match.index + 1 + match[1]!.length,
+  ]).filter(([start]) => !inFence(start));
+  return rangeLookup([...fenced, ...inline].filter(([from, to]) => to > from).sort((a, b) => a[0] - b[0]));
+}
+
+/** Reads each line once per word list, however many matches the line holds. */
+function lineLookup(text: string): TextContext["lineHas"] {
+  const starts = [0];
+  for (let at = text.indexOf("\n"); at !== -1; at = text.indexOf("\n", at + 1)) starts.push(at + 1);
+  const answers = new Map<string, boolean>();
+  return (position, words) => {
+    const line = lastAtOrBefore(starts, position);
+    const key = `${line} ${words[0]}`;
+    let answer = answers.get(key);
+    if (answer === undefined) {
+      answer = new RegExp(`\\b(?:${alternate(words)})\\b`, "i").test(text.slice(starts[line], starts[line + 1]));
+      answers.set(key, answer);
+    }
+    return answer;
+  };
 }
 
 function stripPunctuation(token: string): string {
-  return token.replace(/^["'([{]+/, "").replace(/["')\]}.,;:!?]+$/, "");
+  let end = token.length;
+  while (end > 0 && `"')]}.,;:!?`.includes(token[end - 1]!)) end -= 1;
+  return token.slice(0, end).replace(/^["'([{]+/, "");
 }
 
 const FLAG_TOKEN = /^-{1,2}[A-Za-z][A-Za-z0-9-]*(=.*)?$/;
@@ -332,7 +389,6 @@ function isCommandShapedToken(token: string): boolean {
 }
 
 interface ShapeInput {
-  text: string;
   matchText: string;
   value: string;
   start: number;
@@ -341,12 +397,9 @@ interface ShapeInput {
 
 const EXPLICIT_PROMPT_PREFIX = /^[ \t]*(?:\$|>)/;
 
-function acceptsShellCommandLine(
-  input: ShapeInput,
-  ranges: readonly (readonly [number, number])[],
-): boolean {
+function acceptsShellCommandLine(input: ShapeInput, context: TextContext): boolean {
   if (EXPLICIT_PROMPT_PREFIX.test(input.matchText)) return true;
-  if (isCodeContext(ranges, input.start)) return true;
+  if (context.isCode(input.start)) return true;
   const tokens = input.value.trim().split(/\s+/).filter(Boolean);
   const command = tokens[0];
   if (command === undefined) return false;
@@ -356,37 +409,15 @@ function acceptsShellCommandLine(
   return tokens.slice(1).some(isCommandShapedToken);
 }
 
-function acceptsModelFamilyName(
-  input: ShapeInput,
-  ranges: readonly (readonly [number, number])[],
-): boolean {
-  if (isCodeContext(ranges, input.start)) return true;
-  const lineStart = input.text.lastIndexOf("\n", input.start - 1) + 1;
-  const line = input.text.slice(lineStart, input.text.indexOf("\n", input.end) === -1
-    ? input.text.length
-    : input.text.indexOf("\n", input.end));
-  const neighbours = `${line.slice(0, input.start - lineStart)} ${line.slice(input.end - lineStart)}`;
-  return MODEL_NAME_PREFIXES.some((prefix) =>
-    new RegExp(`\\b${prefix}\\b`, "i").test(neighbours),
-  );
+function acceptsModelFamilyName(input: ShapeInput, context: TextContext): boolean {
+  return context.isCode(input.start) || context.lineHas(input.start, MODEL_NAME_PREFIXES);
 }
 
-function acceptsToolName(
-  input: ShapeInput,
-  ranges: readonly (readonly [number, number])[],
-): boolean {
-  if (isCodeContext(ranges, input.start)) return true;
-  const lineStart = input.text.lastIndexOf("\n", input.start - 1) + 1;
-  const lineEnd = input.text.indexOf("\n", input.end);
-  const line = input.text.slice(lineStart, lineEnd === -1 ? input.text.length : lineEnd);
-  return TOOL_CONTEXT_WORDS.some((word) =>
-    new RegExp(`\\b${word}\\b`, "i").test(line),
-  );
+function acceptsToolName(input: ShapeInput, context: TextContext): boolean {
+  return context.isCode(input.start) || context.lineHas(input.start, TOOL_CONTEXT_WORDS);
 }
 
-const SHAPES: Readonly<
-  Record<RuleShape, (input: ShapeInput, ranges: readonly (readonly [number, number])[]) => boolean>
-> = {
+const SHAPES: Readonly<Record<RuleShape, (input: ShapeInput, context: TextContext) => boolean>> = {
   "shell-command-line": acceptsShellCommandLine,
   "model-family-name": acceptsModelFamilyName,
   "tool-name": acceptsToolName,
@@ -432,9 +463,10 @@ export const protectedLiteralRules: readonly ProtectedLiteralRule[] = [
   },
   {
     kind: "filename",
-    source: `\\b[A-Za-z0-9_@-]+\\.(?:${alternate(FILE_EXTENSIONS)})\\b`,
+    // Starts only where a run of name characters does, or right after another file name.
+    source: `(?:(?<![A-Za-z0-9_@-])|(?<=\\.(?:${alternate(FILE_EXTENSIONS)})))[@-]*?(\\b[A-Za-z0-9_@-]+\\.(?:${alternate(FILE_EXTENSIONS)})\\b)`,
     flags: "g",
-    capture: 0,
+    capture: 1,
     description: "File name with a known extension",
   },
   {
@@ -448,7 +480,7 @@ export const protectedLiteralRules: readonly ProtectedLiteralRule[] = [
   {
     kind: "identifier",
     source:
-      "\\b[a-z][a-zA-Z0-9]*[A-Z][a-zA-Z0-9]*\\b|\\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\\b|\\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\\b",
+      "\\b[a-z][a-z0-9]*[A-Z][a-zA-Z0-9]*\\b|\\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\\b|\\b[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+\\b",
     flags: "g",
     capture: 0,
     description: "Program identifier (camelCase, snake_case, SCREAMING_SNAKE_CASE)",
@@ -479,38 +511,27 @@ export const protectedLiteralRules: readonly ProtectedLiteralRule[] = [
   },
 ];
 
-function rulePattern(rule: ProtectedLiteralRule): RegExp {
-  return new RegExp(rule.source, rule.flags);
+function matchesOf(rule: ProtectedLiteralRule, text: string): Iterable<LiteralMatch> {
+  return rule.kind === "fenced_code" ? fencedMatches(text) : text.matchAll(new RegExp(rule.source, rule.flags));
 }
 
-function collectRule(
-  rule: ProtectedLiteralRule,
-  text: string,
-  ranges: readonly (readonly [number, number])[],
-): ProtectedLiteral[] {
+function collectRule(rule: ProtectedLiteralRule, text: string, context: TextContext): ProtectedLiteral[] {
   const found: ProtectedLiteral[] = [];
-  const pattern = rulePattern(rule);
-  for (;;) {
-    const match = pattern.exec(text);
-    if (!match) break;
-    if (match[0].length === 0) {
-      pattern.lastIndex += 1;
-      continue;
-    }
+  for (const match of matchesOf(rule, text)) {
+    const whole = match[0]!;
     const raw = match[rule.capture];
     if (raw === undefined) continue;
     const value = raw.trim();
     if (value.length === 0) continue;
-    const start = match.index + match[0].indexOf(raw) + (raw.length - raw.trimStart().length);
+    const start = match.index + whole.lastIndexOf(raw) + (raw.length - raw.trimStart().length);
     if (rule.shape) {
       const candidate: ShapeInput = {
-        text,
-        matchText: match[0],
+        matchText: whole,
         value,
         start,
         end: start + value.length,
       };
-      if (!SHAPES[rule.shape](candidate, ranges)) continue;
+      if (!SHAPES[rule.shape](candidate, context)) continue;
     }
     found.push({ kind: rule.kind, value, start, end: start + value.length });
   }
@@ -521,9 +542,9 @@ function collectRule(
 export function extractProtectedLiterals(text: string): ProtectedLiteral[] {
   const found: ProtectedLiteral[] = [];
   const seen = new Set<string>();
-  const ranges = codeRanges(text);
+  const context: TextContext = { isCode: codeLookup(text), lineHas: lineLookup(text) };
   for (const rule of protectedLiteralRules) {
-    for (const literal of collectRule(rule, text, ranges)) {
+    for (const literal of collectRule(rule, text, context)) {
       const key = `${literal.kind}\u0000${literal.value}`;
       if (seen.has(key)) continue;
       seen.add(key);

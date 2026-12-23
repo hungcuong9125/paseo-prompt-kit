@@ -6,7 +6,7 @@ PromptKit is a Paseo plugin that rewrites the prompt in your Composer before you
 
 The rewrite runs one of three ways, chosen in Settings: the agent's own provider CLI with the model the Composer shows (the default), a provider CLI with a model you pick, or a direct request to an API you configure (OpenAI, Anthropic, Google Gemini, Cloudflare Workers AI, or anything speaking one of those protocols). A CLI runs headlessly in a temporary directory — no Paseo agent, no tab, no archive, no saved session — so your conversation never receives a rewrite turn.
 
-See [CHANGELOG.md](CHANGELOG.md) for release notes. Version **0.7.0** includes editable General instructions, the unified Prompts section, revised samples and stricter action and endpoint settings validation.
+See [CHANGELOG.md](CHANGELOG.md) for release notes. Version **0.8.0** keeps who speaks to whom in a rewrite, changes the default prompt and bundles four more prompts to switch on.
 
 ## Rewriting a prompt
 
@@ -18,7 +18,7 @@ Write in the Composer of a running agent. A `Rewrite` pill appears above it.
 - **You can keep typing.** Text you changed is never overwritten: the rewrite waits behind **Rewrite ready**. Press it to read the rewrite, then put it in or rewrite your newer text instead. Undo returns what you had typed.
 - **You can leave.** Open another agent, lock the phone, lose the connection or close the app: the daemon finishes the rewrite and keeps it for an hour, and Paseo picks it up when it is back. If you left your text alone, the rewrite is in the Composer when you return. If you have another screen of Paseo open when it ends, a message there says so, with the reason if it failed. If Paseo is closed, in the background or behind another window, it sends a notification with the agent's title. PromptKit adds nothing of your prompt to it, but Paseo itself may have made that title from your first message.
 - **After you send**, **Last rewrite** still opens the rewrite and its original. That is for a running agent: once you send the first prompt of a new one, its rewrite and original are out of reach.
-- **If it fails**, your text is unchanged. Press the warning for the reason, or **Try again**.
+- **If it fails**, or PromptKit refuses the model's answer because it lost a literal, turned your people round or came back in the wrong language, your text is unchanged. A message says why. Press the warning to read the reason again, or **Try again**.
 
 Emptying the prompt stops a rewrite that is still running. PromptKit never sends a message; you review the result and send it yourself.
 
@@ -35,16 +35,31 @@ With **Provider CLI** and **Current agent model**, choose the new agent's model 
 
 ## What this version no longer has
 
-This version needs **Paseo 0.21.2 or later**, on the daemon and in every app. Coming from 0.7.0 or earlier, two things are gone, and what they did is done elsewhere:
+This version needs **Paseo 0.21.2 or later**, on the daemon and in every app. Coming from 0.8.0 or earlier, two things are gone, and what they did is done elsewhere:
 
 | Gone | What to do instead |
 |---|---|
 | The `/rewrite <prompt>` command | Write the prompt and press **Rewrite**, or **Rewrite prompt** where there is no agent yet. |
 | The PromptKit sheet on the phone as the place where you rewrite, with its **Send** | The rewrite lands in the Composer on the phone too. Send with Paseo's own button. |
 
-## The General action
+## The bundled prompts
 
-`General` is the one action that ships. It turns the draft into a clear instruction the agent can act on: the concrete action, each constraint made checkable, the working steps for that kind of task (find the cause first, follow the codebase's existing way, keep the change scoped), and how the agent knows it is done. A question stays a question: it is made clear, never turned into an instruction. It never invents files, numbers, requirements or decisions the draft does not contain, and it never writes about you as "the user". Edit its instructions directly under Settings → **Prompts** → General → **Edit**, without creating another action. Use **Add prompt** in the same card only for a separate workflow. Core's voice, literal and output rules still apply to every prompt.
+`General` is on by default. It makes the draft clear and easy to act on while it stays the same message from the same person: a request says plainly what to do and what must not change, a handover keeps every duty and who reports to whom, a question stays a question, and news, a decision or a promise stays a statement. A draft that is already clear comes back almost unchanged. Only a request to change code or files may gain a sentence or two of careful practice (find the cause first, follow the codebase's existing way, keep the change limited) and how the agent knows it is done.
+
+Four more ship switched off. Turn them on under Settings → **Actions**:
+
+| Prompt | What it turns your draft into |
+|---|---|
+| Review | A request to review what you name: each problem checked first, then where it is, what harm it does and the smallest fix; nothing changed unless you ask. |
+| QA check | A request to try the work for real and report what was done, expected and seen, each thing marked works, broken or not tried. |
+| Hand over | A clear handover: who does each job, who reports to whom, who is on duty until when, what must wait for you. |
+| Short and direct | The same message, as short as it can be without losing anything the agent needs. |
+
+**Your language stays.** With Output language on **Same as the prompt**, PromptKit works out which of the bundled languages your draft is in and names it to the model. An answer that is clearly in another language than your draft, or than the output language you chose, is refused and your draft is kept. When a draft is short or mixed, or in a language that is not bundled, PromptKit names none, and only the shared rules decide.
+
+**People keep their roles.** The shared rules, applied under every prompt including your own, keep the word you use for yourself, the word you use for the agent (anh, chị, em, 僕, 선배, ...), who does what for whom, who gets each report and who promised what. For a Vietnamese draft that uses anh/chị with em, PromptKit also checks the answer and refuses it, leaving your draft in place, when it replaces your word for yourself with "tôi" or "tớ", turns "em … giúp anh" into "anh … giúp em", or takes a report from the person it was meant for and sends it to someone else. It does not catch every slip: an order that comes back as a promise ("em nhắn" → "em sẽ nhắn"), and roles in other languages, rest on the rules and the model alone. Read the rewrite before you send it.
+
+Edit a bundled prompt directly under Settings → **Prompts** → **Edit**, without creating another action. Use **Add prompt** in the same card only for a separate workflow.
 
 > [!NOTE]
 > To keep a passage exactly as written, wrap it in backticks — `` `inline text` `` — or in a fenced block (```` ``` ````). PromptKit treats quoted code, paths and blocks as protected literals and refuses a rewrite that drops or changes them, so the rest of the prompt is rewritten around them. For long material (a log, a spec, a large snippet), attach it as a file and refer to it in the prompt instead: the agent reads the file, and only your instructions around it are rewritten.
@@ -64,7 +79,7 @@ paseo plugin add npm:paseo-prompt-kit
 paseo plugin ls
 ```
 
-Pin a release by adding its version, for example `npm:paseo-prompt-kit@0.7.0`. The plugin id stays `prompt-kit`, so reload and logs use that id:
+Pin a release by adding its version, for example `npm:paseo-prompt-kit@0.8.0`. The plugin id stays `prompt-kit`, so reload and logs use that id:
 
 ```bash
 paseo plugin reload prompt-kit
@@ -100,7 +115,7 @@ paseo plugin ls
 `--ref` chooses the initial branch, tag, or commit once; later `paseo plugin update prompt-kit` follows the remote's default HEAD. Pin a release instead of tracking `main` by giving `--ref` a tag:
 
 ```bash
-paseo plugin install hungcuong9125/paseo-prompt-kit --ref v0.7.0
+paseo plugin install hungcuong9125/paseo-prompt-kit --ref v0.8.0
 ```
 
 `paseo plugin ls` reports the installed commit.
@@ -113,9 +128,9 @@ Open PromptKit's settings from Paseo Settings → Plugins → the `…` menu on 
 
 The screen reads top to bottom in setup order:
 
-1. **Actions** — one switch per action, bundled or custom; up to 6 can be on. With one enabled action, **Rewrite** runs it at once; with two or more it asks which; with none it is not shown. A lone action shows as **Always on**, with no switch. Saving updates every open Paseo app.
-2. **Prompts** — General, your custom prompts and **Add prompt** share one card. Press **Edit** beside General to change its rewrite and task instructions directly, then **Save**. Its identity stays `general`: editing does not create another action or turn the direct button into a menu. **Discard** removes unsaved edits. **Reset to default** requires confirmation and removes only that prompt's override, not endpoint or model settings. Core rules remain visible and read-only.
-   **Add prompt** creates an optional additional action, written as action-pack JSON. It opens a sample (Blank template, Find the cause, Plan first, Review, Testable requirements, Session handoff, or a copy of one of yours); change the id, title and instructions, press **Apply** to check the JSON, then **Save**. Apply or cancel the custom editor before saving other settings. Existing custom actions are not automatically deleted or merged into General.
+1. **Actions** — one switch per action, bundled or custom; up to 6 can be on. With one enabled action, **Rewrite** runs it at once; with two or more it asks which; with none it is not shown. Saving updates every open Paseo app.
+2. **Prompts** — the bundled prompts, your custom prompts and **Add prompt** share one card. Press **Edit** beside General to change its rewrite and task instructions directly, then **Save**. Its identity stays `general`: editing does not create another action or turn the direct button into a menu. **Discard** removes unsaved edits. An update never changes a prompt you edited: it stays marked **Default · Modified** and keeps your text, under the updated shared rules. To switch to the new bundled text, open **Edit**, press **Reset to bundled default**, confirm, then **Save**; copy your text first if you want to keep it. The reset removes only that prompt's edit, not endpoint or model settings. Core rules remain visible and read-only.
+   **Add prompt** creates an optional additional action, written as action-pack JSON. It opens a sample (Blank template, Find the cause, Plan first, Testable requirements, Handoff note, or a copy of one of yours); change the id, title and instructions, press **Apply** to check the JSON, then **Save**. Apply or cancel the custom editor before saving other settings. Existing custom actions are not automatically deleted or merged into General.
 3. **Rewrite engine** — Transport, Model source (Provider CLI only) and Output language. Every other section appears only when these need it.
 4. **Dedicated model** (Provider CLI with Dedicated model) or **API endpoint** (Direct API).
 5. **Advanced** (collapsed) — timeout, debug log and the two per-provider overrides.
@@ -129,9 +144,8 @@ The screen reads top to bottom in setup order:
 | Blank template | A minimal, runnable starting point: lightly clarify wording. | No placeholder instructions, extra workflow or approval gate. Customize the title and rules for your own action. |
 | Find the cause | Ask for an evidence-based investigation before any requested fix. | No quota of hypotheses; no asserted diagnosis; a fix is requested only if your draft asks for one. |
 | Plan first | Ask for investigation and a scoped plan, then wait for approval before changes. | Choices you delegated remain delegated; only material unknowns need clarification. This action deliberately adds a plan-approval gate. |
-| Review | Ask for ranked, actionable findings with evidence and review limits. | No invented findings or automatic fixes; unverified risks remain distinct from confirmed problems. |
 | Testable requirements | Organize requested behaviours and observable checks. | Keep must / should / may, exclusions and stop gates; do not invent thresholds or acceptance criteria. |
-| Session handoff | Ask the agent to record actual progress, evidence, unknowns and next steps. | No fabricated test results or fixed step count; no new commands or file writes unless requested. |
+| Handoff note | Ask the agent to record actual progress, evidence, unknowns and next steps. | No fabricated test results or fixed step count; no new commands or file writes unless requested. |
 
 Choose **Apply** to validate the JSON and add it to the settings draft, then **Save** to persist it. Samples are copied, not linked: updating the plugin does **not** overwrite custom prompts you already saved. Reopen **Add prompt** to inspect a revised sample and copy the desired instructions into your existing prompt deliberately.
 

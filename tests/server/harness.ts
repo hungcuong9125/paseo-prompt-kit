@@ -175,6 +175,7 @@ export const REWRITE_REQUEST = {
   systemPrompt: "SYSTEM",
   originalPrompt: "fix the bug",
   taskPrompt: "<draft>\nfix the bug\n</draft>",
+  answerLanguage: null,
 };
 
 /** Loads the plugin's server entry over stored `values`; the result starts a rewrite and waits for it. */

@@ -28,11 +28,10 @@ describe("core-owned rewrite contract", () => {
   });
 
   // Fails if the rewrite is again framed as a report about a third party.
-  it("keeps the author's first person and forbids narrating the author", () => {
+  it("writes as the author and forbids narrating the author", () => {
     expect(REWRITE_CONTRACT).toMatch(/sent unchanged, as the author's own words/i);
-    expect(REWRITE_CONTRACT).toMatch(/keep the author's first person/i);
     expect(REWRITE_CONTRACT).toMatch(/never refer to the author in the third person/i);
-    expect(REWRITE_CONTRACT).toMatch(/speak to the agent directly/i);
+    expect(REWRITE_CONTRACT).toMatch(/write as the author, speaking to the agent/i);
   });
 
   // Fails if the framing names a "user" the model could then write about.
@@ -78,27 +77,24 @@ describe("core-owned rewrite contract", () => {
 
   // Fails if a rewrite may merge participants or add facts, whichever action runs.
   it("keeps participant roles and invents no facts, for every action", () => {
-    expect(REWRITE_CONTRACT).toMatch(/keep each participant's identity and role/i);
-    expect(REWRITE_CONTRACT).toMatch(/never turn another participant into "I" or the addressee into "you"/i);
+    expect(REWRITE_CONTRACT).toMatch(/never swap the author's word for themself for another one/i);
+    expect(REWRITE_CONTRACT).toMatch(/who does it, who it is done for, and who receives the result/i);
+    expect(REWRITE_CONTRACT).toMatch(/what the author tells the agent to do stays told to the agent/i);
+    expect(REWRITE_CONTRACT).toMatch(/results go to the person the draft names/i);
     expect(REWRITE_CONTRACT).toMatch(/if a reference is ambiguous, keep the draft's wording/i);
     expect(REWRITE_CONTRACT).toMatch(/never invent facts/i);
   });
 });
 
 describe("bundled packs", () => {
-  // Fails if the default action goes back to punctuation-only edits, or starts inventing facts.
-  it("makes the draft executable without inventing facts or decisions", () => {
+  // Fails if General goes back to treating every draft as a request for code work.
+  it("keeps each kind of message what it is, and adds care only to a change of code or files", () => {
     expect(general.enabledByDefault).toBe(true);
-    expect(general.systemPrompt).toMatch(/act on it correctly the first time/i);
-    expect(general.systemPrompt).toMatch(/end with how the agent knows it is done/i);
-    expect(general.systemPrompt).toMatch(/never make the decision yourself/i);
-    expect(general.systemPrompt).toMatch(/never move a constraint up or down/i);
-    expect(general.systemPrompt).toMatch(/no fact is invented/i);
-  });
-
-  it("normalizes the author's voice without changing who speaks", () => {
-    expect(general.systemPrompt).toMatch(/draft's speaker and point of view/i);
-    expect(general.systemPrompt).toMatch(/without changing who is speaking/i);
+    expect(general.systemPrompt).toMatch(/same message from the same person/i);
+    expect(general.systemPrompt).toMatch(/already clear comes back almost unchanged/i);
+    expect(general.systemPrompt).toMatch(/add no duty, no step and no check/i);
+    expect(general.systemPrompt).toMatch(/only for a request that changes code or files/i);
+    expect(general.systemPrompt).toMatch(/never decide it yourself/i);
   });
 
   // Fails if instruction text ships in one user's language: the package is global, and
@@ -108,21 +104,24 @@ describe("bundled packs", () => {
   it("ships English instruction text, plus one mixed-language example at the end of General", () => {
     const [rules, ...examples] = general.systemPrompt.split("<example>");
     expect(rules).toMatch(/^[\x00-\x7F]*$/);
-    expect(rules).toMatch(/or their equivalents in the draft's language/i);
-    expect(rules).toMatch(/the rewrite itself follows the draft's language, as the last example shows/i);
+    expect(rules).toMatch(/the rewrite follows the draft's language and its own words for people, as the last example shows/i);
     for (const example of examples.slice(0, -1)) expect(example).toMatch(/^[\x00-\x7F]*$/);
-    expect(examples.at(-1)).toMatch(/<before>[^<]*[^\x00-\x7F][^<]*keep the current session API<\/before>/);
+    expect(examples.at(-1)).toMatch(/<before>[^<]*[^\x00-\x7F][^<]*keep the current session API[^<]*<\/before>/);
+    for (const action of listActions().filter((candidate) => candidate.id !== general.id)) {
+      expect(action.systemPrompt, action.id).toMatch(/^[\x00-\x7F]*$/);
+      expect(action.taskInstruction, action.id).toMatch(/^[\x00-\x7F]*$/);
+    }
     for (const entry of ACTION_SAMPLES) {
       expect(entry.pack.system, entry.key).toMatch(/^[\x00-\x7F]*$/);
       expect(entry.pack.task, entry.key).toMatch(/^[\x00-\x7F]*$/);
     }
   });
 
-  // Fails if a rewrite may reorder steps or move the done check past an approval gate.
-  it("keeps step order and stop gates, and reports unrelated problems instead of fixing them", () => {
-    expect(general.systemPrompt).toMatch(/every stop, wait, or ask-first gate/i);
-    expect(general.systemPrompt).toMatch(/never before a gate/i);
-    expect(general.systemPrompt).toMatch(/reports it and does not fix it/i);
+  // Fails if a rewrite may reorder steps, drop a limit or change its strength, whichever action runs.
+  it("keeps step order, stop points and limits", () => {
+    expect(REWRITE_CONTRACT).toMatch(/keep the order of the steps and every stop, wait, or ask-first point/i);
+    expect(REWRITE_CONTRACT).toMatch(/every limit and prohibition in the draft is still there/i);
+    expect(REWRITE_CONTRACT).toMatch(/never move one up or down/i);
   });
 });
 

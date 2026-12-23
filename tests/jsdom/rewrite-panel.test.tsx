@@ -12,6 +12,7 @@ vi.mock("@getpaseo/plugin/client", async (original) => ({
 
 import { deviceStorage } from "./device-storage.js";
 import { openPaseo } from "./fake-paseo.js";
+import reviewWork from "../../shared/packs/review-work.json" with { type: "json" };
 import { SHORTER } from "./shorter-action.js";
 
 const DRAFT = "make the login page better";
@@ -35,6 +36,24 @@ afterEach(async () => {
   await app.quit();
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+describe("the bundled prompts", () => {
+  it("are offered once switched on, and the one chosen is what the model gets", async () => {
+    app = await openPaseo({ settings: { actionEnabled: { "review-work": true, "qa-check": true, "hand-over": true, "short-direct": true } } });
+    await rewriteDraft();
+    expect(app.choices()).toEqual(["General", "Review", "QA check", "Hand over", "Short and direct"]);
+    await app.tap("Review");
+    expect(app.modelCalls[0]!.prompt).toContain(reviewWork.system.split("\n")[0]);
+    await app.answer(REWRITE);
+    expect(app.text()).toBe(REWRITE);
+  });
+
+  it("leave General at one press, also after its instructions were edited", async () => {
+    app = await openPaseo({ settings: { actionOverrides: { general: { system: "My own rules", task: "Rewrite it my way." } } } });
+    await rewriteDraft();
+    expect(app.modelCalls[0]!.prompt).toContain("Rewrite it my way.");
+  });
 });
 
 describe("choosing among several actions", () => {
