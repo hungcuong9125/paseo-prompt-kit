@@ -64,9 +64,11 @@ client/                          The app-side contribution
     job.ts                         Pure: the life of one rewrite and which version the Composer holds.
     rewrites.ts                    One job per agent: starts, stops, places, puts back.
     watch-outcome.ts               Asks the daemon for an outcome across dropped connections.
+    stop-job.ts                    Tells the daemon to stop a job until it answers.
     choices.ts                     The enabled actions as last read; a failed read keeps them.
   pills/                         What the person sees above the Composer
     rewrite-pills.tsx              The pills for one agent, and the toast when a rewrite ends.
+    use-cleared-job.ts             Decides when a prompt was sent or emptied, which ends its rewrite.
     pill-icons.tsx                 Icons that keep their own colour (spinner, warning, dot).
   icon.ts                        The plugin's single icon.
   settings/                      The Settings screen (feature folder)
@@ -166,7 +168,7 @@ execution modes. Listing and execution resolve through the same effective regist
 | RPC | In | Out |
 |---|---|---|
 | `prompt-kit.rewrite.start` | `jobId` (made by the client), `actionId` (regex), `agentId` (null on a draft), `workspaceId`, `originalPrompt` ≤ 50,000 | `limitMs`, once the target is resolved; the rewrite goes on |
-| `prompt-kit.rewrite.cancel` | `jobId` | nothing; the model call is aborted |
+| `prompt-kit.rewrite.cancel` | `jobId` | `stopped`: the model call is aborted, or false when it had already ended; either way its outcome is dropped |
 | `prompt-kit.rewrite.watch` (subscription) | `jobId` | one event, `ok{rewrittenPrompt, model, durationMs, modelMs}` or `error{code, message}`, then closes |
 | `prompt-kit.actions.enabled` (subscription) | nothing | `ready{actions}` or `unreadable{error}`, at once and after every settings change |
 | `prompt-kit.actions.list` | `customActions`, `actionOverrides` (from settings) | effective bundled + custom actions, including editable instructions and `custom`/`modified` markers, plus `rejected`; switches are **not** applied |
@@ -181,7 +183,10 @@ follow `actions.enabled`; the enabled set `E` is computed in `shared/action-regi
 same registry as a bundled one and has no separate path.
 
 Starting a known `jobId` runs nothing again, and an unknown one is answered `job_lost`, so a
-client whose start call was cut off can ask what became of it.
+client whose start call was cut off can ask what became of it. A cancel holds for a start that
+arrives after it, so the client sends it at once, repeats it until it is answered, and says
+"Stopped" only then. A client that Paseo closes can send nothing: its rewrites end by themselves,
+within the time limit. Reading the settings has its own 2 s limit and ends with the job's cancel.
 
 ---
 

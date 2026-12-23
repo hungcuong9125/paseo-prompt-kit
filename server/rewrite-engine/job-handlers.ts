@@ -1,7 +1,7 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { rewriteCancelRpc, rewriteStartRpc, rewriteWatch, type RewriteOutcome } from "../../shared/rpc.js";
 import { TIMEOUT_MS, effectiveTimeoutMs } from "../../shared/settings.js";
-import { readStoredSettings, type StoredSettings } from "../stored-settings.js";
+import { tryStoredSettings, type StoredSettings } from "../stored-settings.js";
 import { createRewriteJobs } from "./jobs.js";
 import type { ActionRunner } from "./run-action.js";
 
@@ -21,7 +21,7 @@ export function serveRewriteJobs(
   server.handle(rewriteStartRpc, async ({ jobId, ...request }, { paseo }) => {
     let limitMs: number = TIMEOUT_MS.runCapMs;
     await jobs.start(jobId, async (control) => {
-      const stored = await readStoredSettings(settings);
+      const stored = await tryStoredSettings(settings, control.signal);
       if (stored.status === "unreadable") {
         return { status: "error", error: { code: "settings_unreadable", message: stored.error } };
       }
@@ -31,10 +31,7 @@ export function serveRewriteJobs(
     return { limitMs };
   });
 
-  server.handle(rewriteCancelRpc, ({ jobId }) => {
-    jobs.cancel(jobId);
-    return {};
-  });
+  server.handle(rewriteCancelRpc, ({ jobId }) => ({ stopped: jobs.cancel(jobId) }));
 
   server.handle(rewriteWatch, async ({ jobId }, { push }) => {
     await push((await jobs.outcome(jobId)) ?? JOB_LOST);

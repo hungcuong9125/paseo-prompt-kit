@@ -70,10 +70,12 @@ export const rewriteStartRpc = defineRpc({
   output: z.object({ limitMs: z.number().positive() }),
 });
 
+/** Stops the job under this id, or keeps a start still on its way from running. */
 export const rewriteCancelRpc = defineRpc({
   name: "prompt-kit.rewrite.cancel",
   input: z.object({ jobId: rewriteJobIdSchema }),
-  output: z.object({}),
+  /** `stopped` is false when the rewrite had already ended by itself. */
+  output: z.object({ stopped: z.boolean() }),
 });
 
 /** Sends one event, the outcome, as soon as there is one; then closes. */

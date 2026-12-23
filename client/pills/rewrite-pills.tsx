@@ -6,11 +6,10 @@ import type { Choices, ChoicesSource } from "../rewrite/choices.js";
 import type { Job, RunningJob } from "../rewrite/job.js";
 import type { ComposerSeat, Rewrites } from "../rewrite/rewrites.js";
 import { pillIcons } from "./pill-icons.js";
+import { useClearedJob } from "./use-cleared-job.js";
 
 /** Past the daemon's own limit by this much, the answer is late because Paseo can't be reached. */
 const LATE_MS = 3_000;
-/** A Composer still loading its draft is empty for a moment; that is not a sent prompt. */
-const EMPTY_ON_OPEN_MS = 1_000;
 
 function seconds(ms: number): number {
   return Math.max(0, Math.floor(ms / 1_000));
@@ -40,17 +39,18 @@ function useEndingToast(job: Job | null): void {
   }, [job, toast]);
 }
 
-function useClearedJob(rewrites: Rewrites, agentId: string, job: Job | null, prompt: string | null): void {
-  const hadText = useRef(false);
-  const empty = prompt === "";
+/** Only while these pills are up: said over another agent's Composer, it would be about the wrong one. */
+function useStop(rewrites: Rewrites, agentId: string): () => void {
+  const toast = useToast();
+  const shown = useRef(false);
   useEffect(() => {
-    if (prompt !== null && prompt !== "") hadText.current = true;
-  }, [prompt]);
-  useEffect(() => {
-    if (!empty || job === null) return;
-    const timer = setTimeout(() => rewrites.cleared(agentId), hadText.current ? 0 : EMPTY_ON_OPEN_MS);
-    return () => clearTimeout(timer);
-  }, [rewrites, agentId, empty, job === null]);
+    shown.current = true;
+    return () => { shown.current = false; };
+  }, []);
+  return () => rewrites.stop(agentId, (stopped) => {
+    if (!shown.current) return;
+    toast.show(stopped ? "Stopped. Your text is unchanged." : "The rewrite had already ended. Your text is unchanged.");
+  });
 }
 
 function failureTitle(code: string, limitMs: number | null): string {
@@ -86,6 +86,8 @@ function StartPills({ choices, start }: { choices: Choices; start(actionId: stri
 
 /** The pills above one agent's Composer: what is going on, then what to do about it. */
 export function createRewritePills(rewrites: Rewrites, source: ChoicesSource) {
+  /** The last text seen in each agent's Composer. */
+  const lastTexts = new Map<string, string>();
   return function RewritePills({ agentId, workspaceId, theme }: PluginComposerPillItemProps) {
     const job = useSyncExternalStore(rewrites.subscribe, () => rewrites.get(agentId));
     const choices = useSyncExternalStore(source.subscribe, source.get);
@@ -95,7 +97,8 @@ export function createRewritePills(rewrites: Rewrites, source: ChoicesSource) {
     const icons = useMemo(() => pillIcons({ accent, warning: statusWarning }), [accent, statusWarning]);
     useSecondTick(job?.phase === "running");
     useEndingToast(job);
-    useClearedJob(rewrites, agentId, job, prompt);
+    useClearedJob(rewrites, lastTexts, agentId, prompt);
+    const stop = useStop(rewrites, agentId);
 
     if (prompt === null || prompt.trim() === "") return null;
 
@@ -111,16 +114,18 @@ export function createRewritePills(rewrites: Rewrites, source: ChoicesSource) {
             label={runningLabel(job)}
             onPress={() => toast.show("You can leave, or keep typing. Text you change is left alone.")}
           />
-          <ComposerPill
-            key="stop"
-            icon="Square"
-            label="Stop"
-            onPress={() => {
-              rewrites.abandon(agentId);
-              toast.show("Stopped. Your text is unchanged.");
-            }}
-          />
+          <ComposerPill key="stop" icon="Square" label="Stop" onPress={stop} />
         </>
+      );
+    }
+    if (job?.phase === "stopping") {
+      return (
+        <ComposerPill
+          key="state"
+          icon={icons.Busy}
+          label="Stopping"
+          onPress={() => toast.show("Paseo hasn't confirmed the stop yet. Your text won't be touched.")}
+        />
       );
     }
     if (job?.phase === "failed") {
@@ -133,7 +138,7 @@ export function createRewritePills(rewrites: Rewrites, source: ChoicesSource) {
             title={job.error.message}
             onPress={() => {
               toast.error(job.error.message);
-              rewrites.abandon(agentId);
+              rewrites.dismiss(agentId);
             }}
           />
           <ComposerPill key="retry" icon="RotateCw" label="Try again" onPress={() => start(job.actionId)} />

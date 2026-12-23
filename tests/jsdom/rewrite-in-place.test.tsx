@@ -119,6 +119,61 @@ describe("waiting for a rewrite", () => {
     expect(app.toasts().at(-1)).toBe("Stopped. Your text is unchanged.");
   });
 
+  it("says stopped only once Paseo has stopped it, however long that takes", async () => {
+    await rewriteDraft();
+    await app.disconnect();
+    await app.press("Stop");
+    await app.settle(3_000);
+    const whileAway = { modelStopped: app.modelCalls[0]!.aborted, said: app.toasts() };
+    await app.reconnect();
+    await app.settle(1_000);
+    const once = { modelStopped: app.modelCalls[0]!.aborted, said: app.toasts() };
+    expect({ whileAway, once }).toEqual({
+      whileAway: { modelStopped: false, said: [] },
+      once: { modelStopped: true, said: ["Stopped. Your text is unchanged."] },
+    });
+    expect(app.text()).toBe(DRAFT);
+    expect(app.pills()).toEqual(["Rewrite"]);
+  });
+
+  it("does not claim to have stopped a rewrite that ended before Paseo could be told", async () => {
+    await rewriteDraft();
+    await app.disconnect();
+    await app.press("Stop");
+    expect(app.pills()).toEqual(["Stopping"]);
+    await app.press("Stopping");
+    expect(app.toasts()).toEqual(["Paseo hasn't confirmed the stop yet. Your text won't be touched."]);
+    await app.answer(REWRITE);
+    await app.reconnect();
+    await app.settle(1_000);
+    expect(app.toasts().at(-1)).toBe("The rewrite had already ended. Your text is unchanged.");
+    expect(app.text()).toBe(DRAFT);
+    expect(app.pills()).toEqual(["Rewrite"]);
+  });
+
+  it("stops a rewrite whose start was never confirmed", async () => {
+    app.loseNextAnswer();
+    await rewriteDraft();
+    await app.disconnect();
+    await app.press("Stop");
+    await app.settle(3_000);
+    expect(app.toasts()).toEqual([]);
+    await app.reconnect();
+    await app.settle(1_000);
+    expect(app.modelCalls[0]!.aborted).toBe(true);
+    expect(app.toasts()).toEqual(["Stopped. Your text is unchanged."]);
+  });
+
+  it("claims nothing when the app closes, and the time limit ends the call", async () => {
+    await rewriteDraft();
+    await app.disconnect();
+    await app.press("Stop");
+    await app.closeClient();
+    await app.settle(10_000);
+    expect(app.toasts()).toEqual([]);
+    expect(app.modelCalls[0]!.aborted).toBe(true);
+  });
+
   it("gives the earlier rewrite back when a second one is stopped", async () => {
     await rewriteDraft();
     await app.answer(REWRITE);
@@ -181,6 +236,28 @@ describe("nothing is lost, and nothing runs twice", () => {
     await app.press("Undo");
     expect(app.text()).toBe(DRAFT);
     expect(app.modelCalls).toHaveLength(1);
+  });
+
+  it("keeps a running rewrite when its agent is reopened and the draft shows up late", async () => {
+    await rewriteDraft();
+    await app.leave();
+    await app.type("");
+    await app.open("agent-1");
+    await app.settle(3_000);
+    await app.type(DRAFT);
+    expect(app.modelCalls[0]!.aborted).toBe(false);
+    await app.answer(REWRITE);
+    expect(app.text()).toBe(REWRITE);
+  });
+
+  it("starts over on a new prompt when the old one was sent from elsewhere", async () => {
+    await rewriteDraft();
+    await app.answer(REWRITE);
+    await app.leave();
+    await app.type("");
+    await app.open("agent-1");
+    await app.type("n");
+    expect(app.pills()).toEqual(["Rewrite"]);
   });
 
   it("picks up a rewrite that finished while the phone was away", async () => {
@@ -265,6 +342,32 @@ describe("a settings read that fails", () => {
     await app.saveSettings();
     await app.press("Try again");
     expect(app.modelCalls).toHaveLength(2);
+  });
+
+  it("stops at once, and gives up by itself, when the settings never answer", async () => {
+    app = await openPaseo();
+    app.hangSettings();
+    await rewriteDraft();
+    await app.press("Stop");
+    expect(app.toasts()).toEqual(["Stopped. Your text is unchanged."]);
+    expect(app.pills()).toEqual(["Rewrite"]);
+
+    await app.press("Rewrite");
+    await app.settle(2_000);
+    expect(app.pills()).toEqual(["Couldn't rewrite", "Try again"]);
+    app.hangSettings(false);
+    await app.press("Try again");
+    expect(app.modelCalls).toHaveLength(1);
+  });
+
+  it("reads the actions again by itself after a read that never answered", async () => {
+    app = await openPaseo({ settings: { customActions: [SHORTER] }, settingsHang: true });
+    await app.type(DRAFT);
+    await app.settle(3_000);
+    expect(app.pills()).toEqual(["Rewrite"]);
+    app.hangSettings(false);
+    await app.settle(5_000);
+    expect(app.pills()).toEqual(["General", "Shorter"]);
   });
 
   it("still shows Rewrite, which says why it can't, when nothing was ever read", async () => {

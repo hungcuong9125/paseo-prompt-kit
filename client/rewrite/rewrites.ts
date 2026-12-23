@@ -1,11 +1,11 @@
 import type { PluginClientContext, PluginComposer } from "@getpaseo/plugin/client";
 import {
   MAX_PROMPT_CHARS,
-  rewriteCancelRpc,
   rewriteStartRpc,
   type RewriteOutcome,
 } from "../../shared/rpc.js";
-import { beforeIt, begin, fail, finish, put, type Job, type Version } from "./job.js";
+import { beforeIt, begin, fail, finish, put, stop, type Job, type Version } from "./job.js";
+import { stopJob } from "./stop-job.js";
 import { watchOutcome } from "./watch-outcome.js";
 
 /** How long to keep asking about a job whose start call failed: the daemon may have it anyway. */
@@ -24,8 +24,10 @@ export interface Rewrites {
   subscribe(listener: () => void): () => void;
   /** Throws, with a message for the person, when there is nothing to rewrite here. */
   start(seat: ComposerSeat, actionId: string): void;
-  /** Stops a running rewrite, or dismisses a failed one. */
-  abandon(agentId: string): void;
+  /** `onStopped` runs when the daemon has confirmed it: false when the rewrite had already ended. */
+  stop(agentId: string, onStopped: (stopped: boolean) => void): void;
+  /** Puts a failure away. */
+  dismiss(agentId: string): void;
   put(agentId: string, version: Version): void;
   /** The Composer was sent or emptied. */
   cleared(agentId: string): void;
@@ -40,8 +42,10 @@ function newJobId(): string {
 export function createRewrites(client: Host): Rewrites {
   const jobs = new Map<string, Job>();
   const listeners = new Set<() => void>();
-  /** Per running job id: stops following it and tells the daemon to stop it. */
-  const cancels = new Map<string, () => void>();
+  /** Per running job id: stops following it. */
+  const follows = new Map<string, () => void>();
+  /** Per job id being stopped, whether or not a Composer still shows it: gives up telling the daemon. */
+  const stops = new Map<string, () => void>();
 
   function set(agentId: string, job: Job | null): void {
     if (job === null) jobs.delete(agentId);
@@ -59,7 +63,7 @@ export function createRewrites(client: Host): Rewrites {
   }
 
   function receive(agentId: string, id: string, outcome: RewriteOutcome): void {
-    cancels.delete(id);
+    follows.delete(id);
     const job = running(agentId, id);
     if (job === null) return;
     if (outcome.status === "error") return set(agentId, fail(job, outcome.error));
@@ -86,7 +90,13 @@ export function createRewrites(client: Host): Rewrites {
         receive(agentId, id, outcome);
       });
     };
-    const settled = starting.then(
+    follows.set(id, () => {
+      stopped = true;
+      follows.delete(id);
+      clearTimeout(unsure);
+      stopWatching();
+    });
+    starting.then(
       ({ limitMs }) => {
         const job = running(agentId, id);
         if (job !== null) set(agentId, { ...job, limitMs });
@@ -102,22 +112,14 @@ export function createRewrites(client: Host): Rewrites {
         watch();
       },
     );
-
-    cancels.set(id, () => {
-      stopped = true;
-      cancels.delete(id);
-      clearTimeout(unsure);
-      stopWatching();
-      // Sent after the start call, which would otherwise register the job behind the cancel.
-      void settled.then(() => client.rpc(rewriteCancelRpc, { jobId: id })).catch(() => {});
-    });
   }
 
-  function abandon(agentId: string): void {
-    const job = jobs.get(agentId);
-    if (job === undefined || job.phase === "ready") return;
-    if (job.phase === "running") cancels.get(job.id)?.();
-    set(agentId, beforeIt(job));
+  function endOnDaemon(id: string, onStopped: (stopped: boolean) => void): void {
+    follows.get(id)?.();
+    stops.set(id, stopJob(client, id, (stopped) => {
+      stops.delete(id);
+      onStopped(stopped);
+    }));
   }
 
   return {
@@ -128,7 +130,7 @@ export function createRewrites(client: Host): Rewrites {
     },
     start({ agentId, workspaceId }, actionId) {
       const previous = jobs.get(agentId) ?? null;
-      if (previous?.phase === "running") return;
+      if (previous?.phase === "running" || previous?.phase === "stopping") return;
       const composer = composerOf(agentId);
       if (composer === null) throw new Error("This agent's prompt can't be reached right now.");
       const source = composer.prompt;
@@ -144,7 +146,21 @@ export function createRewrites(client: Host): Rewrites {
         client.rpc(rewriteStartRpc, { jobId: id, actionId, agentId, workspaceId, originalPrompt: source }),
       );
     },
-    abandon,
+    stop(agentId, onStopped) {
+      const job = jobs.get(agentId);
+      if (job?.phase !== "running") return;
+      const stopping = stop(job);
+      set(agentId, stopping);
+      endOnDaemon(job.id, (stopped) => {
+        if (jobs.get(agentId) !== stopping) return;
+        set(agentId, stopping.prev);
+        onStopped(stopped);
+      });
+    },
+    dismiss(agentId) {
+      const job = jobs.get(agentId);
+      if (job?.phase === "failed") set(agentId, beforeIt(job));
+    },
     put(agentId, version) {
       const job = jobs.get(agentId);
       const composer = composerOf(agentId);
@@ -157,11 +173,14 @@ export function createRewrites(client: Host): Rewrites {
     cleared(agentId) {
       const job = jobs.get(agentId);
       if (job === undefined) return;
-      if (job.phase === "running") cancels.get(job.id)?.();
+      if (job.phase === "running") endOnDaemon(job.id, () => {});
       set(agentId, null);
     },
     close() {
-      for (const cancel of [...cancels.values()]) cancel();
+      // Paseo has cut this client off by now, so no cancel can leave; the daemon's limit ends the call.
+      for (const unfollow of [...follows.values()]) unfollow();
+      for (const giveUp of stops.values()) giveUp();
+      stops.clear();
       jobs.clear();
       listeners.clear();
     },

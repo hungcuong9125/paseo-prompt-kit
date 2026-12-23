@@ -24,6 +24,13 @@ export interface RunningJob {
   readonly prev: ReadyJob | null;
 }
 
+/** The person said stop; the daemon has not confirmed it. Its outcome no longer matters. */
+export interface StoppingJob {
+  readonly phase: "stopping";
+  readonly id: string;
+  readonly prev: ReadyJob | null;
+}
+
 export interface FailedJob {
   readonly phase: "failed";
   readonly actionId: string;
@@ -31,7 +38,7 @@ export interface FailedJob {
   readonly prev: ReadyJob | null;
 }
 
-export type Job = RunningJob | FailedJob | ReadyJob;
+export type Job = RunningJob | StoppingJob | FailedJob | ReadyJob;
 
 export function begin(
   previous: Job | null,
@@ -44,6 +51,10 @@ export function begin(
 export function beforeIt(job: Job | null): ReadyJob | null {
   if (job === null) return null;
   return job.phase === "ready" ? job : job.prev;
+}
+
+export function stop(job: RunningJob): StoppingJob {
+  return { phase: "stopping", id: job.id, prev: job.prev };
 }
 
 export function fail(job: RunningJob, error: RewriteError): FailedJob {

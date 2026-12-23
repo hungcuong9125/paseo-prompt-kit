@@ -12,13 +12,25 @@ See [CHANGELOG.md](CHANGELOG.md) for release notes. Version **0.7.0** includes e
 
 Write in the Composer of a running agent. A `Rewrite` pill appears above it.
 
-- **Press `Rewrite`.** The pill counts the seconds. **Stop** ends the wait and the model call, and leaves your text as it is.
+- **Press `Rewrite`.** The pill counts the seconds. **Stop** ends the model call and leaves your text as it is. If the connection is down, the pill says **Stopping** until Paseo confirms; meanwhile the model call may go on, to its time limit at most, but its result is never used.
 - **The rewrite lands in the Composer.** **Undo** puts your own text back, **Redo** the rewrite. Edits you make to either one are kept.
 - **You can keep typing.** Text you changed is never overwritten: the rewrite waits behind **Rewrite ready**. Press it to put the rewrite in; Undo returns what you had typed.
 - **You can leave.** Open another agent, lock the phone or lose the connection: the daemon finishes the rewrite and keeps it for an hour, and Paseo picks it up when it is back. If you left your text alone, the rewrite is in the Composer when you return.
 - **If it fails**, your text is unchanged. Press the warning for the reason, or **Try again**.
 
 Sending or emptying the prompt ends its rewrite. PromptKit never sends a message; you review the result and send it yourself.
+
+## What this version no longer has
+
+This version needs **Paseo 0.21.2 or later**, on the daemon and in every app. Coming from 0.7.0 or earlier, three things are gone:
+
+| Gone | What to do instead |
+|---|---|
+| The `/rewrite <prompt>` command | Write the prompt in the agent's Composer and press **Rewrite**. |
+| The PromptKit sheet on the phone, with its **Send** | The `Rewrite` pill now works in the Composer on the phone too, with Stop, Undo and Redo. Send with Paseo's own button. |
+| Rewriting the first prompt of a new agent tab (it needed `/rewrite`) | Nothing yet. Send a first message; from then on that agent has the pill. |
+
+Still to come, not in this version: rewriting before an agent exists (a new agent tab, or the New workspace screen), a comfortable view for reading a long rewrite, and Undo that survives closing the app.
 
 ## The General action
 
@@ -319,6 +331,7 @@ Every one of these leaves the Composer text untouched.
 ## Limitations
 
 - A new agent tab before its first message, and the New workspace screen, have no `Rewrite` pill: Paseo shows pills only above a running agent's Composer.
+- Closing the app, or reloading or removing the plugin in it, tells the daemon nothing by itself. A rewrite running then ends when it is done or at its time limit; when the plugin stops on the daemon too, its model calls are ended at once.
 - Undo, Redo and a rewrite in progress live as long as the Paseo app keeps running. If the app is closed, reloaded or ended by the phone, the Composer keeps the text it has, without Undo.
 - A finished rewrite is held in the daemon's memory. If Paseo or the plugin restarts before it was picked up, PromptKit says so and you try again.
 - Paseo tells a plugin about a keystroke once it is drawn. A letter typed in the very instant the rewrite lands (one frame, under 20 ms) can be replaced with it.

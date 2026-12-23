@@ -68,11 +68,13 @@ const overTheWire = (value: unknown): unknown => JSON.parse(JSON.stringify(value
  * an app running `index.client.tsx`, joined by the SDK's own contract checks. Only the model is
  * played by the test. Needs fake timers.
  */
-export async function openPaseo(options: { settings?: Record<string, unknown>; unreadable?: boolean } = {}) {
+export async function openPaseo(options: { settings?: Record<string, unknown>; unreadable?: boolean; settingsHang?: boolean } = {}) {
   toastCalls.length = 0;
   const modelCalls: ModelCall[] = [];
   let online = true;
   let losingAnswer = false;
+  let clientStopped = false;
+  let settingsHang = options.settingsHang ?? false;
   let revision = 1;
   const ready = (values: Record<string, unknown> = {}): SettingsState => ({
     status: "ready",
@@ -111,7 +113,7 @@ export async function openPaseo(options: { settings?: Record<string, unknown>; u
     stopServer = contributeServer(
       {
         registerSettings: () => ({
-          read: async () => settings,
+          read: () => (settingsHang ? new Promise(() => {}) : Promise.resolve(settings)),
           subscribe: (listener: (state: SettingsState) => unknown) => {
             settingsListeners.add(listener);
             return () => void settingsListeners.delete(listener);
@@ -152,6 +154,7 @@ export async function openPaseo(options: { settings?: Record<string, unknown>; u
   }
 
   async function invoke(method: string, input: unknown): Promise<unknown> {
+    if (clientStopped) throw new Error("Plugin has stopped");
     if (!online) throw new Error("Paseo is not connected.");
     const { contract, handler } = handlers.get(method)!;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -250,8 +253,8 @@ export async function openPaseo(options: { settings?: Record<string, unknown>; u
       root = null;
     },
     /** What the person sees in the Composer now; an empty text is a sent or emptied prompt. */
-    async type(text: string) {
-      await act(async () => setDraft(onScreen, text));
+    async type(text: string, agentId = onScreen) {
+      await act(async () => setDraft(agentId, text));
       await settle();
     },
     text: (agentId = onScreen) => drafts.get(agentId)![0]!.prompt,
@@ -276,6 +279,16 @@ export async function openPaseo(options: { settings?: Record<string, unknown>; u
     breakSettings: () => app.changeSettings(unreadable()),
     /** The daemon does the next thing it is asked, and the app never hears so. */
     loseNextAnswer() { losingAnswer = true; },
+    /** The daemon's settings store stops answering, or answers again. */
+    hangSettings(hang = true) { settingsHang = hang; },
+    /** Paseo cuts a client's calls and subscriptions first, then lets it clean up. */
+    async closeClient() {
+      clientStopped = true;
+      for (const subscription of subscriptions) subscription.controller.abort();
+      subscriptions.clear();
+      stopClient();
+      await settle();
+    },
     async disconnect() {
       online = false;
       for (const subscription of subscriptions) subscription.controller.abort();
@@ -300,7 +313,7 @@ export async function openPaseo(options: { settings?: Record<string, unknown>; u
     },
     async quit() {
       await app.leave();
-      stopClient();
+      if (!clientStopped) await app.closeClient();
       stopServer();
       container.remove();
     },
