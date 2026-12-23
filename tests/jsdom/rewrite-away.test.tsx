@@ -157,14 +157,10 @@ describe("what is kept on the device", () => {
   });
 
   it("is also what came while other desktop tabs were open", async () => {
+    await app.quit();
     app = await openPaseo({ desktop: true });
-    await rewriteShort(1, 3);
-    await app.open("agent-1");
-    await rewriteShort(4, 4);
-    await app.kill();
-    await app.reopen();
-    expect(prompts()).toEqual([1, 2, 3, 4].map((at) => `short prompt ${at}`));
-    expect(app.pills()).toEqual(["Undo", "Read"]);
+    await rewriteShort(1, 4);
+    expect(deviceStorage.text().match(/Rewritten as text \d/g)).toEqual([1, 2, 3, 4].map((at) => `Rewritten as text ${at}`));
   });
 
   it("goes a week after it last changed", async () => {

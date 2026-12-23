@@ -29,7 +29,7 @@ If you stop while the connection is down, the pill says **Stopping** until Paseo
 In a new agent tab and on the New workspace screen, PromptKit sits among the Composer's own controls:
 
 - **On a phone**, tap the model button under the prompt, then **Rewrite prompt**. The wait, the result and the way back to your original show in the sheet that opens. You can close it: the rewrite waits in the same place.
-- **On desktop and web**, press the PromptKit icon beside the model. The rewrite lands in the prompt; press the icon again for both versions.
+- **On desktop and web**, press the PromptKit icon beside the model. The rewrite lands in the prompt; press the icon again for both versions. If you went to another tab meanwhile, it waits, and the icon puts it in when you are back.
 
 With **Provider CLI** and **Current agent model**, choose the new agent's model first. Every other setup needs none.
 

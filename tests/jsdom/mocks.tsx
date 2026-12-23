@@ -138,7 +138,7 @@ Modal.Content = ({ children }: { children: ReactNode }) => createElement("div", 
 
 /** Paseo's icon button in a desktop Composer; a rejected press becomes a toast. */
 function Action({ title, disabled, onPress }: { title: string; disabled?: boolean; onPress(): Promise<void> }) {
-  const press = () => void onPress().catch((error: Error) => toast.error(error.message));
+  const press = () => void Promise.resolve(onPress()).catch((error: Error) => toast.error(error.message));
   return createElement("button", { title, disabled, onClick: press });
 }
 
