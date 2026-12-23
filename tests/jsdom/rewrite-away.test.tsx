@@ -79,9 +79,12 @@ describe("when the app is closed", () => {
     await app.type("");
     await app.reopen();
     expect(app.text()).toBe("");
+    expect(app.toasts()).toEqual(["Rewrite ready. It isn't in your Composer yet."]);
     await app.type(DRAFT);
     expect(app.text()).toBe(REWRITE);
     expect(app.pills()).toEqual(["Undo", "Read"]);
+    await app.settle(10_000);
+    expect([...app.toasts(), ...app.notices()]).toHaveLength(1);
   });
 
   it.each([
@@ -97,6 +100,20 @@ describe("when the app is closed", () => {
     expect(app.modelCalls[0]!.aborted).toBe(false);
     await app.answer(REWRITE);
     expect(app.text()).toBe(text);
+    expect(app.pills()).toEqual(["Rewrite ready"]);
+  });
+
+  it("goes on with a rewrite whose text was cut to a part of it, when Paseo opens the Composer empty and then loads it", async () => {
+    await app.type(`${DRAFT}. ${"Explain every step you take and why. ".repeat(4)}`);
+    await app.press("Rewrite");
+    await app.type(DRAFT);
+    await app.open("agent-2");
+    await app.type("", "agent-1");
+    await app.open("agent-1");
+    await app.type(DRAFT);
+    expect(app.modelCalls[0]!.aborted).toBe(false);
+    await app.answer(REWRITE);
+    expect(app.text()).toBe(DRAFT);
     expect(app.pills()).toEqual(["Rewrite ready"]);
   });
 

@@ -281,6 +281,17 @@ describe("nothing is lost, and nothing runs twice", () => {
     expect(app.pills()).toEqual(["Rewrite", "Last rewrite"]);
   });
 
+  it("starts over on a new prompt that only happens to have the old one's single word in it", async () => {
+    await app.type("fix");
+    await app.press("Rewrite");
+    await app.answer(REWRITE);
+    await app.leave();
+    await app.type("");
+    await app.open("agent-1");
+    await app.type("add a prefix to the invoice number");
+    expect(app.pills()).toEqual(["Rewrite", "Last rewrite"]);
+  });
+
   it("picks up a rewrite that finished while the phone was away", async () => {
     await rewriteDraft();
     await app.disconnect();

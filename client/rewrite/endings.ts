@@ -5,6 +5,13 @@ import { failureToast } from "./timing.js";
 
 type Toast = ReturnType<typeof useToast>;
 
+function readyHere({ placed, why }: ReadyJob): string {
+  if (placed === "rewrite") return "Rewritten";
+  // Not "left alone": it still goes in when the text it was made from shows up in the Composer.
+  if (why === "away") return "Rewrite ready. It isn't in your Composer yet.";
+  return "Rewrite ready. Your text was left alone.";
+}
+
 export interface EndingsOptions {
   isLooking(): boolean;
   /** Seats whose Composer is on screen. */
@@ -33,7 +40,7 @@ export function createEndings({ isLooking, onScreen, watched }: EndingsOptions):
       if (toast === null) return false;
       if (job.phase === "failed") toast.error(failureToast(job));
       else if (!onScreen.has(seatId)) toast.show("Rewrite ready. It waits where you started it.", { durationMs: 5_000 });
-      else toast.show(job.placed === "rewrite" ? "Rewritten" : "Rewrite ready. Your text was left alone.");
+      else toast.show(readyHere(job));
       return true;
     },
   };
