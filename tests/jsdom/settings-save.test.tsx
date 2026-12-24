@@ -15,10 +15,11 @@ vi.mock("@getpaseo/plugin/client", async () => ({
 }));
 
 import { ACTION_SAMPLES } from "../../client/settings/action-samples.js";
+import { DRAFTED } from "../../client/settings/draft.js";
 import { PromptKitSettingsScreen } from "../../client/settings/settings-screen.js";
 import { listActions, summarizeActions } from "../../shared/action-registry/registry.js";
 import type { ActionPack } from "../../shared/action-registry/schema.js";
-import { TIMEOUT_MS, promptKitSettings, type PromptKitSettings } from "../../shared/settings.js";
+import { TIMEOUT_MS, promptKitSettings, promptKitSettingsSchema, type PromptKitSettings } from "../../shared/settings.js";
 import { theme } from "./mocks.js";
 import { PaseoApp, STALE, SettingsFile } from "./stored-settings.js";
 
@@ -63,14 +64,18 @@ const settle = () =>
     for (let turn = 0; turn < 8; turn += 1) await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
+/** Goes to the settings screen, or leaves it; the Paseo app around it stays open. */
+async function go(where: "settings" | "elsewhere") {
+  const props = { theme, host: { id: "h", label: "Local" }, layout: { compact: false, platform: "web" as const } };
+  await act(async () => root.render(<PaseoApp file={file}>{where === "settings" ? <PromptKitSettingsScreen {...props} /> : null}</PaseoApp>));
+  await settle();
+}
 async function open(values?: Record<string, unknown>) {
   file = new SettingsFile(promptKitSettings, values);
   view = document.createElement("div");
   document.body.append(view);
   root = createRoot(view);
-  const props = { theme, host: { id: "h", label: "Local" }, layout: { compact: false, platform: "web" as const } };
-  await act(async () => root.render(<PaseoApp file={file}><PromptKitSettingsScreen {...props} /></PaseoApp>));
-  await settle();
+  await go("settings");
 }
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -213,6 +218,34 @@ describe("a choice that is complete in itself", () => {
     expect(shownBy(EFFECT)).toBe(left);
     expect(file.asked.map((values) => values.runningEffect)).toEqual([false, true, false].slice(0, flips));
     expect(problemAt(EFFECT)).toBeNull();
+  });
+
+  it("says only that the last of two quick flips was saved when the first one failed", async () => {
+    await open();
+    file.failNextWrite(OFFLINE);
+    const release = file.hold();
+    await flip(EFFECT);
+    await flip(EFFECT);
+    release();
+    await settle();
+    expect(file.values().runningEffect).toBe(true);
+    expect(shownBy(EFFECT)).toBe(true);
+    expect(row(EFFECT).textContent).toContain("Saved.");
+    expect(problemAt(EFFECT)).toBeNull();
+  });
+
+  it("says only that the last of two quick flips failed when the first one was saved", async () => {
+    await open();
+    const release = file.hold();
+    await flip(EFFECT);
+    await flip(EFFECT);
+    file.failNextWrite(OFFLINE, 1);
+    release();
+    await settle();
+    expect(file.values().runningEffect).toBe(false);
+    expect(shownBy(EFFECT)).toBe(false);
+    expect(problemAt(EFFECT)).toBe(`Not saved. ${OFFLINE}`);
+    expect(row(EFFECT).textContent).not.toContain("Saved.");
   });
 
   it("keeps quick flips of different switches", async () => {
@@ -459,6 +492,23 @@ describe("another open Paseo app saves meanwhile", () => {
     expect(file.values().timeoutMs).toBe(7000);
   });
 
+  it("does not send a Save that was waiting its turn when the same part changed", async () => {
+    await openWithAdvanced();
+    const release = file.hold();
+    await flip(EFFECT);
+    await type(control(TIMEOUT), "9000");
+    await save();
+    await savedElsewhere({ timeoutMs: 7000 });
+    release();
+    await settle();
+    expect(file.asked.map((values) => values.timeoutMs)).toEqual([DEFAULTS.timeoutMs]);
+    expect(file.values().timeoutMs).toBe(7000);
+    expect(control(TIMEOUT).value).toBe("9000");
+    expect(bar()).toContain("changed in another open Paseo app");
+    await discard();
+    expect(control(TIMEOUT).value).toBe("7000");
+  });
+
   it("refuses a choice and a Save made before this app has heard of it, and says why there", async () => {
     await openWithAdvanced();
     file.saveElsewhere({ timeoutMs: 7000 });
@@ -469,6 +519,55 @@ describe("another open Paseo app saves meanwhile", () => {
     await save();
     expect(bar()).toContain(STALE);
     expect(file.values()).toEqual({ ...DEFAULTS, timeoutMs: 7000 });
+  });
+});
+
+describe("leaving the screen while a save is on its way", () => {
+  const SAVES = [
+    { what: "a choice", make: () => flip(EFFECT), stored: { runningEffect: false } },
+    { what: "a draft", make: async () => { await type(control(TIMEOUT), "9000"); await save(); }, stored: { timeoutMs: 9000 } },
+  ];
+
+  it.each(SAVES)("still stores $what, and the screen opens again with it and can save", async ({ make, stored }) => {
+    await openWithAdvanced();
+    const release = file.hold();
+    await make();
+    const complaints = vi.spyOn(console, "error");
+    await go("elsewhere");
+    expect(file.values()).toEqual(DEFAULTS);
+    release();
+    await settle();
+    expect(complaints).not.toHaveBeenCalled();
+    complaints.mockRestore();
+    expect(file.values()).toEqual({ ...DEFAULTS, ...stored });
+    await go("settings");
+    await flip(SECOND!.title);
+    expect(file.values()).toEqual({ ...DEFAULTS, ...stored, actionEnabled: { [SECOND!.id]: true } });
+  });
+
+  it.each(SAVES)("shows what is stored when $what failed after that", async ({ make }) => {
+    await openWithAdvanced();
+    file.failNextWrite(OFFLINE);
+    const release = file.hold();
+    await make();
+    const complaints = vi.spyOn(console, "error");
+    await go("elsewhere");
+    release();
+    await settle();
+    expect(complaints).not.toHaveBeenCalled();
+    complaints.mockRestore();
+    await go("settings");
+    expect(file.values()).toEqual(DEFAULTS);
+    expect(shownBy(EFFECT)).toBe(true);
+    expect(bar()).toBeNull();
+  });
+});
+
+describe("every setting", () => {
+  it("either waits for Save in one part, or is stored by a choice tried above", () => {
+    const drafted: string[] = Object.values(DRAFTED).flat();
+    const immediate = CHOICES.flatMap(({ stored }) => Object.keys(stored));
+    expect([...drafted, ...immediate].sort()).toEqual(Object.keys(promptKitSettingsSchema.shape).sort());
   });
 });
 

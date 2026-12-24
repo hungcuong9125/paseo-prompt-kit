@@ -34,8 +34,8 @@ export interface SettingsDocument {
 export function useSettingsDocument(settings: SettingsState<typeof promptKitSettings.schema>): SettingsDocument | null {
   const [queue, setQueue] = useState<readonly Write[]>([]);
   const [answer, setAnswer] = useState<{ write: Write; saved: boolean } | null>(null);
-  const [savedControl, setSavedControl] = useState<string | null>(null);
-  const [failures, setFailures] = useState<Readonly<Record<string, string>>>({});
+  /** How the last choice at a control ended: null when it was saved, else why not. */
+  const [endings, setEndings] = useState<Readonly<Record<string, string | null>>>({});
   const sent = useRef<Write | null>(null);
 
   // Must live in the component that calls `useSettings`: only its next render has the revision a save made.
@@ -46,8 +46,7 @@ export function useSettingsDocument(settings: SettingsState<typeof promptKitSett
     const finish = (error: string | null) => {
       setQueue((waiting) => waiting.filter((other) => other !== write));
       const { control } = write;
-      if (control !== null && error === null) setSavedControl(control);
-      if (control !== null && error !== null) setFailures((others) => ({ ...others, [control]: error }));
+      if (control !== null) setEndings((others) => ({ ...others, [control]: error }));
       write.settled?.(error, stored);
     };
     if (answer?.write === write) return finish(answer.saved ? null : (settings.saveError ?? "Paseo did not save the change."));
@@ -62,8 +61,7 @@ export function useSettingsDocument(settings: SettingsState<typeof promptKitSett
 
   const submit = useCallback((write: Omit<Write, "control">) => setQueue((waiting) => [...waiting, { ...write, control: null }]), []);
   const choose = useCallback((control: string, change: SettingsChange) => {
-    setSavedControl(null);
-    setFailures(({ [control]: _tried, ...others }) => others);
+    setEndings((all) => Object.fromEntries(Object.entries(all).filter(([other, error]) => other !== control && error !== null)));
     setQueue((waiting) => [...waiting, { change, control }]);
   }, []);
 
@@ -78,12 +76,12 @@ export function useSettingsDocument(settings: SettingsState<typeof promptKitSett
       submit,
       row: (control, hint) => {
         const waiting = choices.some((write) => write.control === control);
-        const failure = waiting ? undefined : failures[control];
+        const ending = waiting ? undefined : endings[control];
         return {
-          hint: savedControl === control && !waiting ? `Saved. ${hint}` : hint,
-          error: failure === undefined ? null : `Not saved. ${failure}`,
+          hint: ending === null ? `Saved. ${hint}` : hint,
+          error: typeof ending === "string" ? `Not saved. ${ending}` : null,
         };
       },
     };
-  }, [stored, queue, savedControl, failures, choose, submit]);
+  }, [stored, queue, endings, choose, submit]);
 }

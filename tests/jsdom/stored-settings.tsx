@@ -16,7 +16,7 @@ export const STALE = "Settings changed on another client. Reload before saving a
 export class SettingsFile {
   private raw: string | null;
   private readonly open = new Set<() => void>();
-  private refusal: string | null = null;
+  private refusal: { reason: string; after: number } | null = null;
   private gate: Promise<void> = Promise.resolve();
   /** Every document a write was asked to store, refused ones included. */
   readonly asked: Record<string, unknown>[] = [];
@@ -36,8 +36,8 @@ export class SettingsFile {
   async write(revision: string, values: Record<string, unknown>): Promise<Written> {
     this.asked.push(values);
     await this.gate;
-    if (this.refusal !== null) {
-      const reason = this.refusal;
+    if (this.refusal !== null && this.refusal.after-- === 0) {
+      const { reason } = this.refusal;
       this.refusal = null;
       throw new Error(reason);
     }
@@ -54,8 +54,9 @@ export class SettingsFile {
   tell(): void {
     for (const listener of [...this.open]) listener();
   }
-  failNextWrite(reason: string): void {
-    this.refusal = reason;
+  /** The next write fails, or the one after `after` others. */
+  failNextWrite(reason: string, after = 0): void {
+    this.refusal = { reason, after };
   }
   /** Holds every write back until the returned function is called. */
   hold(): () => void {
