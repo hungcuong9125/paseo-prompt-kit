@@ -46,7 +46,7 @@ export function DraftRow({
         borderWidth: 1,
         borderColor: border,
         borderRadius: 12,
-        backgroundColor: colors.surface1,
+        backgroundColor: look?.surface ?? colors.surface1,
         opacity: disabled ? 0.5 : pressed ? 0.7 : 1,
       })}
     >
