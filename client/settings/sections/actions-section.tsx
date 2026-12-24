@@ -1,8 +1,7 @@
 import { SettingsAction, SettingsCard, SettingsRow, SettingsSection, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import type { ActionSummary, ActionsListOutput } from "../../../shared/rpc.js";
-import type { PromptKitSettings } from "../../../shared/settings.js";
-import { MAX_ENABLED_ACTIONS, enabledActions } from "../../../shared/action-registry/enabled.js";
-import type { SettingsPatch } from "../draft.js";
+import { MAX_ENABLED_ACTIONS, describeEnabledLimit, enabledActions } from "../../../shared/action-registry/enabled.js";
+import type { SettingsDocument } from "../document.js";
 
 export interface ActionsSectionProps {
   /** Null while the registry has not answered yet. */
@@ -10,9 +9,7 @@ export interface ActionsSectionProps {
   /** Packs the registry refused, e.g. a custom action reusing a bundled id. */
   rejected: ActionsListOutput["rejected"];
   error: string | null;
-  values: PromptKitSettings;
-  disabled: boolean;
-  patch(update: SettingsPatch): void;
+  document: SettingsDocument;
   reload(): void;
 }
 
@@ -20,9 +17,11 @@ function hintFor(action: ActionSummary): string {
   return action.custom ? `Custom · ${action.description}` : action.description;
 }
 
-/** Per-action enable switches, at most `MAX_ENABLED_ACTIONS` on; a lone action has no switch. */
-export function ActionsSection({ actions, rejected, error, values, disabled, patch, reload }: ActionsSectionProps) {
+/** A switch for every stored action, saved as it is flipped, at most `MAX_ENABLED_ACTIONS` on; a lone action has no switch. */
+export function ActionsSection({ actions, rejected, error, document, reload }: ActionsSectionProps) {
+  const values = document.shown;
   const enabledCount = actions === null ? 0 : enabledActions(actions, values).length;
+  const tooMany = actions === null ? null : describeEnabledLimit(actions, values);
   return (
     <SettingsSection
       title="Actions"
@@ -34,7 +33,6 @@ export function ActionsSection({ actions, rejected, error, values, disabled, pat
             label="Could not load actions"
             error={error}
             actionLabel="Retry"
-            disabled={disabled}
             onPress={reload}
           />
         ) : actions === null ? (
@@ -54,11 +52,11 @@ export function ActionsSection({ actions, rejected, error, values, disabled, pat
               <SettingsSwitch
                 key={action.id}
                 label={action.title}
-                hint={full ? `${MAX_ENABLED_ACTIONS} actions are on; turn one off first.` : hintFor(action)}
+                {...document.row(`action:${action.id}`, full ? `${MAX_ENABLED_ACTIONS} actions are on; turn one off first.` : hintFor(action))}
                 value={on}
-                disabled={disabled || full}
+                disabled={full}
                 onValueChange={(next) =>
-                  patch((current) => ({
+                  document.choose(`action:${action.id}`, (current) => ({
                     actionEnabled: { ...current.actionEnabled, [action.id]: next },
                   }))
                 }
@@ -66,6 +64,10 @@ export function ActionsSection({ actions, rejected, error, values, disabled, pat
             );
           })
         )}
+        {tooMany !== null ? <SettingsRow label="Too many actions are on" error={tooMany} /> : null}
+        {actions !== null && actions.length > 0 && enabledCount === 0 ? (
+          <SettingsRow label="No action is on" error="The Composer shows no Rewrite pill until you switch one on." />
+        ) : null}
         {rejected.map((entry) => (
           <SettingsRow key={`rejected-${entry.source}-${entry.reason}`} label={`Not loaded: ${entry.source}`} error={entry.reason} />
         ))}

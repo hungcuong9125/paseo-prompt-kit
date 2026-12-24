@@ -71,7 +71,7 @@ paseo plugin reload prompt-kit
 paseo plugin logs prompt-kit      # must NOT show an "output languages rejected" line
 ```
 
-Open Settings → Rewrite engine → Output language: a new entry appears. Select it, Save, then
+Open Settings → Rewrite engine → Output language: a new entry appears. Select it, then
 press the pill in a Composer that has a prompt: the result must be in that language with every
 literal intact.
 

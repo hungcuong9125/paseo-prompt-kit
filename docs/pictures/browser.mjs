@@ -69,6 +69,7 @@ export async function withBrowser(browserPath, work) {
     const open = async ({ hash = "", ready, width, height, scale }) => {
       const { targetId } = await send("Target.createTarget", { url: `${page}${hash}` });
       const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
+      await send("Emulation.setLocaleOverride", { locale: "en-US" }, sessionId);
       await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: false }, sessionId);
       for (let tries = 0; tries < 100; tries += 1) {
         if (await run(sessionId, `window.${ready} !== undefined`)) {

@@ -101,7 +101,7 @@ export const actionChoiceSchema = z.object({
   icon: z.string().min(1),
 });
 
-/** The actions a person can run now; sent at once and again after every settings change. */
+/** What the app draws beside a Composer by; sent at once and again after every settings change. */
 export const enabledActionsWatch = defineSubscription({
   name: "prompt-kit.actions.enabled",
   input: z.object({}),
@@ -111,6 +111,7 @@ export const enabledActionsWatch = defineSubscription({
       actions: z.array(actionChoiceSchema),
       /** Whether a rewrite takes its model from the Composer, so a new agent must have one chosen. */
       needsModel: z.boolean(),
+      runningEffect: z.boolean(),
     }),
     z.object({ status: z.literal("unreadable"), error: z.string().min(1) }),
   ]),
@@ -136,7 +137,7 @@ export const rejectedPackSchema = z.object({
 });
 
 /**
- * The registry for the settings screen's unsaved draft, with no switches applied: a pure
+ * The registry for the settings screen, with no switches applied: a pure
  * function of the bundled packs plus the `customActions` it is given.
  */
 export const actionsListRpc = defineRpc({

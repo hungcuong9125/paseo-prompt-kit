@@ -159,6 +159,11 @@ function statusText(view: HTMLDivElement): string {
   return view.querySelector('[data-testid="prompt-kit-status"]')?.textContent ?? "";
 }
 
+/** What the first part with unsaved changes says beside its Save. */
+function barText(view: HTMLDivElement): string {
+  return view.querySelector('[data-testid^="prompt-kit-unsaved-"]')?.textContent ?? "";
+}
+
 function select(view: HTMLDivElement, label: string): HTMLSelectElement {
   const found = view.querySelector<HTMLSelectElement>(`select[data-label="${label}"]`);
   if (!found) throw new Error(`no select labelled "${label}"`);
@@ -282,7 +287,6 @@ describe("output language", () => {
     ]);
     const first = listLanguages()[0]!;
     await choose(view, "Output language", first.id);
-    await press(view, "prompt-kit-save");
     expect(holder.save.mock.calls[0]?.[0]).toMatchObject({ outputLanguage: first.id });
   });
 
@@ -299,14 +303,17 @@ describe("output language", () => {
 describe("draft, save and discard", () => {
   it("saves the edited document against the revision it was drafted from", async () => {
     holder.state = readyState({});
-    holder.save.mockResolvedValue(true);
+    holder.save.mockImplementation(async (values: Record<string, unknown>) => {
+      holder.state = readyState(values);
+      return true;
+    });
     const view = await render();
 
     await choose(view, "Model source", "dedicated");
-    expect(statusText(view)).toContain("Unsaved changes");
+    expect(barText(view)).toContain("Unsaved changes");
     await choose(view, "Provider", "openai");
     await choose(view, "Model", "gpt-5");
-    expect(statusTitle(view)).toBe("Configured · Provider CLI · openai · gpt-5");
+    expect(barText(view)).toContain("Configured · Provider CLI · openai · gpt-5");
 
     await press(view, "prompt-kit-save");
     expect(holder.save).toHaveBeenCalledTimes(1);
@@ -317,7 +324,7 @@ describe("draft, save and discard", () => {
       dedicatedModel: "gpt-5",
     });
     expect(savedRevision).toBe("r1");
-    expect(statusText(view)).toContain("Saved.");
+    expect(barText(view)).toBe("Saved");
   });
 
   it("discards the draft and shows the host document again", async () => {
@@ -335,8 +342,8 @@ describe("draft, save and discard", () => {
     const view = await render();
     await press(view, "prompt-kit-advanced-toggle");
     await type(view, "Timeout (ms)", String(TIMEOUT_MS.max + 1));
-    expect(statusTitle(view)).toBe("Cannot save yet");
-    expect(statusText(view)).toContain(TIMEOUT_MS.max.toLocaleString());
+    expect(barText(view)).toContain("cannot save yet");
+    expect(barText(view)).toContain(TIMEOUT_MS.max.toLocaleString());
     const save = view.querySelector<HTMLButtonElement>('[data-testid="prompt-kit-save"]');
     expect(save?.disabled).toBe(true);
     await press(view, "prompt-kit-save");
@@ -353,6 +360,18 @@ describe("draft, save and discard", () => {
   });
 });
 
+describe("the running effect", () => {
+  it("is on until it is switched off", async () => {
+    holder.state = readyState({});
+    holder.save.mockResolvedValue(true);
+    const view = await render();
+    const effect = view.querySelector<HTMLInputElement>('input[data-label="Highlight a running rewrite"]')!;
+    expect(effect.checked).toBe(true);
+    await act(async () => effect.click());
+    expect(holder.save).toHaveBeenCalledWith({ ...defaults, runningEffect: false }, "r1");
+  });
+});
+
 describe("API endpoint section", () => {
   it("adds a preset by choosing it and asks for its model", async () => {
     holder.state = readyState({ transport: "api" });
@@ -364,10 +383,10 @@ describe("API endpoint section", () => {
     expect(view.querySelector<HTMLInputElement>('input[data-label="Base URL"]')?.value).toBe(
       "https://generativelanguage.googleapis.com",
     );
-    expect(statusText(view)).toContain("Select an API model.");
+    expect(barText(view)).toContain("Select an API model.");
 
     await type(view, "Model", "gemini-2.5-flash-lite");
-    expect(statusTitle(view)).toBe("Configured · Direct API · gemini · gemini-2.5-flash-lite");
+    expect(barText(view)).toContain("Configured · Direct API · gemini · gemini-2.5-flash-lite");
 
     await press(view, "prompt-kit-save");
     expect(holder.save.mock.calls[0]?.[0]).toMatchObject({
@@ -426,12 +445,12 @@ describe("API endpoint section", () => {
     holder.state = readyState({ transport: "api" });
     const view = await render();
     await choose(view, "Endpoint", "__custom__");
-    expect(statusTitle(view)).toBe("Cannot save yet");
-    expect(statusText(view)).toContain("base URL");
+    expect(barText(view)).toContain("cannot save yet");
+    expect(barText(view)).toContain("base URL");
     await type(view, "Base URL", "http://127.0.0.1:8080/v1");
-    expect(statusText(view)).toContain("key variable");
+    expect(barText(view)).toContain("key variable");
     await choose(view, "Key source", "none");
-    expect(statusTitle(view)).not.toBe("Cannot save yet");
+    expect(barText(view)).not.toContain("cannot save yet");
   });
 
   // The key goes to the daemon through its own RPC and never into the settings document.
@@ -518,7 +537,7 @@ describe("API endpoint section", () => {
     await choose(view, "Key source", "secrets_file");
     expect(view.querySelector('input[data-label="Secrets directory"]')).not.toBeNull();
     await type(view, "Secrets directory", "relative/keys");
-    expect(statusText(view)).toContain("absolute path");
+    expect(barText(view)).toContain("absolute path");
     await type(view, "Secrets directory", "~/keys");
 
     await choose(view, "Key source", "none");
@@ -546,9 +565,9 @@ describe("API endpoint section", () => {
     const view = await render();
     expect(statusTitle(view)).toContain("Configured");
     await pressAction(view, "Remove endpoint");
-    expect(statusTitle(view)).not.toBe("Cannot save yet");
+    expect(barText(view)).not.toContain("cannot save yet");
     // Nothing is left to send an API rewrite through, and the bar says so.
-    expect(statusText(view)).toContain("Add an API endpoint");
+    expect(barText(view)).toContain("Add an API endpoint");
   });
 });
 
@@ -733,7 +752,7 @@ describe("a typed value belongs to the endpoint it was typed for", () => {
     [
       "a settings save",
       async (view: HTMLDivElement) => {
-        await choose(view, "Output language", "vi");
+        await choose(view, "Model", GEMINI.models[0]!);
         await press(view, "prompt-kit-save");
       },
     ],
@@ -856,13 +875,14 @@ describe("editable default prompts", () => {
     expect(holder.save.mock.calls[0]?.[1]).toBe("r1");
   });
 
-  it("discards default edits and closes both editors", async () => {
+  it("discards the edits of one editor and closes it, and leaves the other", async () => {
     holder.state = readyState({}); const view = await render(true);
     await pressAction(view, "General"); await editRules(view, "Unsaved rules");
     await pressAction(view, "Add prompt");
-    expect(view.querySelector<HTMLButtonElement>('[data-testid="prompt-kit-save"]')?.disabled).toBe(true);
     await press(view, "prompt-kit-discard");
     expect(view.querySelector('[data-testid="prompt-kit-default-system"]')).toBeNull();
+    expect(view.querySelector('[data-testid="prompt-kit-custom-json"]')).not.toBeNull();
+    await press(view, "prompt-kit-discard");
     expect(view.querySelector('[data-testid="prompt-kit-custom-json"]')).toBeNull();
     await pressAction(view, "General");
     expect(view.querySelector<HTMLTextAreaElement>('[data-testid="prompt-kit-default-system"]')?.value).not.toBe("Unsaved rules");
@@ -881,7 +901,7 @@ describe("editable default prompts", () => {
     };
     const buttons = Array.from(view.querySelectorAll("button")).filter((button) => /Close editor|Reset to bundled/.test(button.textContent ?? ""));
     const fields = Array.from(view.querySelectorAll('[data-testid="prompt-kit-default-system"], [data-testid="prompt-kit-default-task"]'));
-    const texts = Array.from(view.querySelectorAll("*")).filter((node) => node.childElementCount === 0 && /^(Rewrite instructions|Task instruction|Use Save or Discard)/.test(node.textContent ?? ""));
+    const texts = Array.from(view.querySelectorAll("*")).filter((node) => node.childElementCount === 0 && /^(Rewrite instructions|Task instruction|Core rules below)/.test(node.textContent ?? ""));
     expect([buttons.length, fields.length, texts.length]).toEqual([2, 2, 3]);
     expect([...buttons, ...fields, ...texts].filter((node) => !padded(node)).map((node) => node.textContent?.slice(0, 30))).toEqual([]);
   });
@@ -951,14 +971,6 @@ describe("custom actions", () => {
     expect(pointedTo(empty, empty.querySelector('[data-row="No action pack is loaded"] [data-hint]')?.textContent)).not.toBeNull();
   });
 
-  // Fails if Save is held back by an open editor without saying which one.
-  it("says that a prompt is still being edited when that holds Save back", async () => {
-    holder.state = readyState({});
-    const view = await render(true);
-    await pressAction(view, "Add prompt");
-    expect(view.textContent).toContain("Apply or cancel the prompt you are editing before saving.");
-  });
-
   function editor(view: HTMLDivElement): HTMLTextAreaElement {
     const found = view.querySelector<HTMLTextAreaElement>('[data-testid="prompt-kit-custom-json"]');
     if (!found) throw new Error("no custom action editor");
@@ -990,20 +1002,19 @@ describe("custom actions", () => {
     expect(section.querySelector('[data-testid="prompt-kit-custom-json"]')).not.toBeNull();
   });
 
-  it.each(ACTION_SAMPLES)("applies and saves the $label sample from the picker", async (sample) => {
+  it.each(ACTION_SAMPLES)("saves the $label sample from the picker", async (sample) => {
     holder.state = readyState({});
     holder.save.mockResolvedValue(true);
     const view = await render(true);
     await pressAction(view, "Add prompt");
     await choose(view, "Start from", sample.key);
     expect(JSON.parse(editor(view).value)).toEqual(sample.pack);
-    await press(view, "prompt-kit-custom-apply");
     await press(view, "prompt-kit-save");
     expect(holder.save.mock.calls[0]?.[0]).toMatchObject({ customActions: [sample.pack] });
   });
 
-  // Fails if Add stops offering a sample, or Apply/Save stop storing the edited JSON.
-  it("adds an action from a sample, lists it with a switch, and saves it", async () => {
+  // Fails if Add stops offering a sample, or Save stops storing the edited JSON.
+  it("adds an action from a sample and saves it", async () => {
     holder.state = readyState({});
     holder.save.mockResolvedValue(true);
     const view = await render(true);
@@ -1015,17 +1026,12 @@ describe("custom actions", () => {
     expect(pack.id).toBe("plan-first");
     await edit(view, JSON.stringify({ ...pack, title: "Plan it" }));
 
-    await press(view, "prompt-kit-custom-apply");
-    expect(view.querySelector('[data-testid="prompt-kit-custom-json"]')).toBeNull();
-    expect(view.querySelector<HTMLInputElement>('input[data-label="Plan it"]')?.checked).toBe(true);
-    expect(view.textContent).toContain("Custom · ");
-
     await press(view, "prompt-kit-save");
     const saved = holder.save.mock.calls[0]![0] as { customActions: ActionPack[] };
     expect(saved.customActions.map((entry) => [entry.id, entry.title])).toEqual([["plan-first", "Plan it"]]);
   });
 
-  // Fails if broken JSON or a taken id could reach the draft.
+  // Fails if broken JSON or a taken id could be saved.
   it("refuses invalid JSON and an id another action uses", async () => {
     holder.state = readyState({});
     const view = await render(true);
@@ -1033,15 +1039,13 @@ describe("custom actions", () => {
     const pack = JSON.parse(editor(view).value) as ActionPack;
 
     await edit(view, "{");
-    await press(view, "prompt-kit-custom-apply");
-    expect(view.querySelector('[data-testid="prompt-kit-custom-error"]')?.textContent).toContain("Not valid JSON");
+    expect(barText(view)).toContain("Not valid JSON");
 
     await edit(view, JSON.stringify({ ...pack, id: "general" }));
-    await press(view, "prompt-kit-custom-apply");
-    expect(view.querySelector('[data-testid="prompt-kit-custom-error"]')?.textContent).toContain(
-      'Another action already uses the id "general"',
-    );
-    expect(view.querySelector('[data-testid="prompt-kit-save"]')).toBeNull();
+    expect(barText(view)).toContain('Another action already uses the id "general"');
+    expect(view.querySelector<HTMLButtonElement>('[data-testid="prompt-kit-save"]')?.disabled).toBe(true);
+    await press(view, "prompt-kit-save");
+    expect(holder.save).not.toHaveBeenCalled();
   });
 
   // Fails if an edit loses the switch, or Delete leaves the pack or its switch behind.
@@ -1052,7 +1056,6 @@ describe("custom actions", () => {
 
     await pressAction(view, "Custom 1");
     await edit(view, JSON.stringify({ ...customPack(1), id: "renamed" }));
-    await press(view, "prompt-kit-custom-apply");
     await press(view, "prompt-kit-save");
     expect(holder.save.mock.calls[0]![0]).toMatchObject({ actionEnabled: { renamed: false } });
 

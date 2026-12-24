@@ -1,4 +1,5 @@
-import { createElement, useState, type ReactNode } from "react";
+import { createElement, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
+import type { PluginIconProps, PluginTheme } from "@getpaseo/plugin";
 
 /**
  * Resolves the React Native style shorthands the host's primitives accept.
@@ -26,7 +27,7 @@ function toWebStyle(style: unknown): Record<string, unknown> | undefined {
 function domProps(props: Record<string, unknown>): Record<string, unknown> {
   const {
     testID, accessibilityRole, accessibilityLabel, accessibilityHint, accessibilityState,
-    selectable, style, ...rest
+    selectable, numberOfLines, pointerEvents, onLayout, renderToHardwareTextureAndroid, shouldRasterizeIOS, style, ...rest
   } = props;
   return {
     ...rest,
@@ -44,20 +45,125 @@ function domProps(props: Record<string, unknown>): Record<string, unknown> {
  */
 export const appState = { currentState: "active" };
 
+/** Paseo's default dark theme. */
+export const theme: PluginTheme = {
+  colors: {
+    surface0: "#181b1a",
+    surface1: "#1e2120",
+    surface2: "#272a29",
+    border: "#2c302f",
+    foreground: "#fafafa",
+    foregroundMuted: "#a1a5a4",
+    accent: "#20744a",
+    accentForeground: "#ffffff",
+    statusSuccess: "#6cb17b",
+    statusWarning: "#c09664",
+    statusDanger: "#d8847b",
+  },
+};
+
+/** What the device under test is, asks for, and moves. */
+export const device = {
+  os: "ios" as "ios" | "web",
+  reducedMotion: false,
+  /** The width every view is given; 0 in a browser while Paseo keeps a screen mounted but hidden. */
+  width: 120,
+  /** What moves now, and what moves it. */
+  moving: new Set<"native driver" | "script" | "browser">(),
+};
+const motionListeners = new Set<(reduced: boolean) => void>();
+const layouts = new Set<() => void>();
+export function changeDevice(next: Partial<Pick<typeof device, "reducedMotion" | "width">>): void {
+  Object.assign(device, next);
+  for (const listener of [...motionListeners]) listener(device.reducedMotion);
+  for (const layout of [...layouts]) layout();
+}
+export function resetDevice(os: typeof device.os): void {
+  Object.assign(device, { os, reducedMotion: false, width: 120 });
+  device.moving.clear();
+}
+
+function move(by: "native driver" | "script" | "browser"): () => void {
+  device.moving.add(by);
+  return () => void device.moving.delete(by);
+}
+Element.prototype.animate = () => ({ cancel: move("browser") }) as unknown as Animation;
+
+class Value {
+  readonly listeners = new Set<() => void>();
+  constructor(private now: number) {}
+  setValue(next: number) {
+    this.now = next;
+    for (const listener of [...this.listeners]) listener();
+  }
+  interpolate({ inputRange, outputRange }: { inputRange: number[]; outputRange: number[] }) {
+    const read = () => {
+      const end = Math.max(1, inputRange.findIndex((stop) => this.now <= stop));
+      const part = (this.now - inputRange[end - 1]!) / (inputRange[end]! - inputRange[end - 1]!);
+      return outputRange[end - 1]! + part * (outputRange[end]! - outputRange[end - 1]!);
+    };
+    return { read, listeners: this.listeners };
+  }
+}
+type Moved = ReturnType<Value["interpolate"]>;
+
+function AnimatedView({ style, ...props }: NativeViewProps) {
+  const { transform, ...rest } = style as { transform: { translateX: Moved }[] };
+  const { read, listeners } = transform[0]!.translateX;
+  const at = useSyncExternalStore((listener) => {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  }, read);
+  return createElement(NativeView, { ...props, "data-light": String(at), style: rest });
+}
+
+type NativeViewProps = { children?: ReactNode; onLayout?(event: unknown): void } & Record<string, unknown>;
+function NativeView({ children, onLayout, ...props }: NativeViewProps) {
+  const tell = useRef(onLayout);
+  tell.current = onLayout;
+  useLayoutEffect(() => {
+    const layout = () => tell.current?.({ nativeEvent: { layout: { width: device.width } } });
+    layout();
+    layouts.add(layout);
+    return () => void layouts.delete(layout);
+  }, []);
+  return createElement("div", domProps(props), children);
+}
+
 export const reactNativeMock = {
   AppState: appState,
+  AccessibilityInfo: {
+    isReduceMotionEnabled: async () => device.reducedMotion,
+    addEventListener: (_name: string, listener: (reduced: boolean) => void) => {
+      motionListeners.add(listener);
+      return { remove: () => motionListeners.delete(listener) };
+    },
+  },
+  Platform: { get OS() { return device.os; } },
+  Easing: { linear: (part: number) => part },
+  Animated: {
+    Value,
+    timing: (_value: Value, options: { useNativeDriver: boolean }) => options,
+    loop({ useNativeDriver }: { useNativeDriver: boolean }) {
+      let stop = () => {};
+      return { start: () => { stop = move(useNativeDriver ? "native driver" : "script"); }, stop: () => stop() };
+    },
+    View: AnimatedView,
+  },
   Text: ({ children, ...props }: { children?: ReactNode } & Record<string, unknown>) =>
     createElement("span", domProps(props), children),
-  View: ({ children, ...props }: { children?: ReactNode } & Record<string, unknown>) =>
-    createElement("div", domProps(props), children),
+  View: NativeView,
   Pressable: ({
     children,
     onPress,
     disabled,
+    style,
     ...props
-  }: { children?: ReactNode; onPress?: () => void; disabled?: boolean } & Record<string, unknown>) =>
-    createElement("button", { ...domProps(props), onClick: onPress, disabled }, children),
-  ActivityIndicator: () => createElement("i", { "data-spinner": "" }),
+  }: { children?: ReactNode; onPress?: () => void; disabled?: boolean } & Record<string, unknown>) => {
+    const resting = typeof style === "function" ? (style as (state: { pressed: boolean }) => unknown)({ pressed: false }) : style;
+    return createElement("button", { ...domProps({ ...props, style: resting }), onClick: onPress, disabled }, children);
+  },
+  ActivityIndicator: ({ color }: { color?: string }) => createElement("i", { "data-spinner": "", style: { color } }),
   StyleSheet: { create: (styles: unknown) => styles, flatten: (style: unknown) => style },
 };
 
@@ -83,9 +189,16 @@ const toast = {
   error: (message: string) => void toastCalls.push({ kind: "error", message }),
 };
 
+/** A control's icon as Paseo draws it: a component of the plugin's own is handed Paseo's muted colour. */
+function drawIcon(icon: unknown): ReactNode {
+  return typeof icon === "function"
+    ? createElement(icon as ComponentType<PluginIconProps>, { size: 14, color: theme.colors.foregroundMuted })
+    : createElement("i", { "data-icon": icon });
+}
+
 /** Paseo's pill: disabled while a returned promise is pending, and its rejection becomes a toast. */
 function ComposerPill({
-  icon: PillIcon,
+  icon,
   label,
   title,
   disabled = false,
@@ -113,9 +226,7 @@ function ComposerPill({
   return createElement(
     "button",
     { "data-pill": "", title: title ?? label, disabled: disabled || pending, onClick: press },
-    typeof PillIcon === "function"
-      ? createElement(PillIcon as (props: { size: number; color: string }) => ReactNode, { size: 14, color: "#999" })
-      : createElement("i", { "data-icon": PillIcon }),
+    drawIcon(icon),
     createElement("span", null, label),
   );
 }
@@ -137,9 +248,9 @@ function Modal({
 Modal.Content = ({ children }: { children: ReactNode }) => createElement("div", null, children);
 
 /** Paseo's icon button in a desktop Composer; a rejected press becomes a toast. */
-function Action({ title, disabled, onPress }: { title: string; disabled?: boolean; onPress(): Promise<void> }) {
+function Action({ title, icon, disabled, onPress }: { title: string; icon: unknown; disabled?: boolean; onPress(): Promise<void> }) {
   const press = () => void Promise.resolve(onPress()).catch((error: Error) => toast.error(error.message));
-  return createElement("button", { title, disabled, onClick: press });
+  return createElement("button", { title, disabled, onClick: press }, drawIcon(icon));
 }
 
 export const pluginUiMock = {

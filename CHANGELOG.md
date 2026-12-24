@@ -1,5 +1,42 @@
 # Changelog
 
+## 0.9.2 - 2026-12-25
+
+You see at once that a rewrite is running, and Settings no longer sends you back to the top to save.
+
+### Added
+
+- **The running button turns green**, with PromptKit's star and a soft light passing over it, on
+  phone, desktop and web. It is the same at a running agent, at the first prompt of a new agent or
+  workspace, and in the panel that shows the wait. On a device that asks for less motion the light
+  stands still.
+- **A switch for it**: Settings, Appearance, **Highlight a running rewrite**. It is on by default.
+  Off, the button stays grey and shows a small spinner, as in 0.9.1.
+- **On a phone, the New workspace screen says "Rewriting…"** while a rewrite runs and the model
+  sheet is closed.
+
+### Changed
+
+- **Switches in Settings and Output language take effect at once**, without **Save**. The row says
+  **Saved.** If it could not be saved, the control goes back and the row says why.
+- **Save and Discard appear right under what you are editing**: a prompt, the rewrite engine with its
+  models and endpoints, or the timeout. Each is saved by itself. The bar at the top reports whether
+  the stored settings are ready, and names the sections with unsaved changes.
+- **Adding or editing a prompt of your own takes one Save.** There is no **Apply** any more, and an
+  open prompt no longer holds back other settings.
+- If another open Paseo app saves while you are editing, your edit can still be saved unless both
+  changed the same part. Before, it could only be discarded.
+
+### Fixed
+
+- A timeout or endpoint changed in another open Paseo app now also shows in the text field here.
+- An API key you typed but did not store yet stays in its field when you save the endpoint.
+
+### Known limits
+
+- If you send or clear the first prompt of a new workspace on a phone while its rewrite still runs,
+  "Rewriting…" can stay on that screen until the rewrite ends.
+
 ## 0.9.1 - 2026-12-25
 
 A new page in Paseo's plugin directory. The plugin works the same as 0.9.0.

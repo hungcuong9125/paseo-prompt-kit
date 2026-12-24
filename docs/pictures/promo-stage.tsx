@@ -16,9 +16,6 @@ const SURFACE_3 = "#434645";
 const SCALE = 2.2;
 const BOX = { left: 354, top: 366, width: 1212 };
 
-/** Added to the Composer while a rewrite runs. PromptKit 0.9.1 leaves the Composer as it is. */
-const WHILE_REWRITING: CSSProperties = {};
-
 const STYLE = `
   body { background: #11141b; }
   svg[stroke-linecap] { stroke-width: 1.5; }
@@ -74,14 +71,13 @@ export interface ComposerView {
   readonly shown: number;
   readonly focused: boolean;
   readonly caret: boolean;
-  readonly rewriting: boolean;
   readonly works: boolean;
   onSend(): void;
 }
 
 const AT = { theme, host: { id: "h", label: "Example" }, layout: { compact: false, platform: "web" }, workspaceId: "w" };
 
-function Composer({ id, shown, focused, caret, rewriting, works, onSend }: ComposerView) {
+function Composer({ id, shown, focused, caret, works, onSend }: ComposerView) {
   const Pills = parts.get("pills") as ComponentType<PluginComposerPillItemProps>;
   const DraftItem = parts.get("draft") as ComponentType<PluginComposerItemProps>;
   const prompt = useComposers({ agentId: id })[0]?.prompt ?? "";
@@ -103,7 +99,6 @@ function Composer({ id, shown, focused, caret, rewriting, works, onSend }: Compo
           border: `1px solid ${focused ? LINE.focused : LINE.composer}`,
           borderRadius: 16,
           background: surface1,
-          ...(rewriting ? WHILE_REWRITING : {}),
         }}
       >
         <div style={{ height: 63, marginBottom: 12, opacity: shown, fontSize: 15, lineHeight: "21px", whiteSpace: "pre-wrap" }}>

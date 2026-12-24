@@ -66,7 +66,7 @@ client/                          The app-side contribution
     rewrites.ts                    One job per seat (a Composer), twenty at most: starts, stops, places, puts back.
     watch-outcome.ts               Asks the daemon for an outcome across dropped connections.
     stop-job.ts                    Tells the daemon to stop a job until it answers, or until the job must be over.
-    choices.ts                     The enabled actions as last read; a failed read keeps them.
+    choices.ts                     The choices made in Settings, as last read; a failed read keeps them.
     habits.ts                      What was learnt about this person: last action, usual wait, tip shown.
     memory.ts                      Carries jobs and habits over a closed app, in Paseo's device storage: twenty jobs, a week at most.
     timing.ts                      How a wait looks at this moment.
@@ -75,6 +75,13 @@ client/                          The app-side contribution
     use-on-screen.ts               Marks which Composer is on screen.
     likeness.ts                    Pure: how much two texts share, and whether one grew from a rewrite's.
     use-stop.ts                    Stops a rewrite and says what came of it.
+  running/                       How a running rewrite looks when Settings highlights it
+    running-look.ts                Its colours on this theme, or none while the effect is off or unknown.
+    running-cover.tsx              Lays that look over one of Paseo's own controls.
+    running-face.tsx               A pill or round button in that look.
+    running-ground.tsx             The tint between a control's surface and its words.
+    passing-light.tsx              The light that crosses the tint.
+    use-reduced-motion.ts          Whether this device asks for less motion.
   pills/                         What the person sees above the Composer
     rewrite-pills.tsx              The pills for one agent.
   panel/                         What needs more room than a pill, in Paseo's sheet or popover
@@ -86,15 +93,17 @@ client/                          The app-side contribution
     draft-row.tsx                  How that entry looks in a phone's Agent settings.
     draft-seats.ts                 Which rewrite belongs to which Composer: by a note in the draft's metadata, after a restart by exact text.
     new-workspace-tip.tsx          Says once per phone where the entry is.
+    new-workspace-running.tsx      Says on a phone's New workspace screen that a rewrite runs.
   prompt-kit-client.ts           What all of these share.
   looking.ts                     Whether someone has this app in front of them.
   presence.ts                    Which Composers and panels are on screen.
-  state-icons.tsx                Icons that keep their own colour (spinner, warning, dot).
+  state-icons.tsx                The icons of a control's states (spinner, warning, dot).
   icon.ts                        The plugin's single icon.
   settings/                      The Settings screen (feature folder)
     settings-page.tsx              The host's settings, then what this device alone keeps.
     settings-screen.tsx            The host's settings: status bar + sections in order.
-    draft.ts                       Draft hook: functional patches, save by revision, discard, epoch.
+    document.ts                    Every write to the settings, one at a time over the newest stored document; a choice is one such write.
+    draft.ts                       One part's unsaved changes, and which settings each part saves together.
     readiness.ts                   Pure: whether rewrite can run, through which path, and why not.
     validation.ts                  Pure: why saving is blocked (timeout, endpoint, mapping).
     selection.ts                   Pure: checks the dedicated/API selection (shared with the runner).
@@ -109,9 +118,10 @@ client/                          The app-side contribution
       engine-section.tsx
       dedicated-model-section.tsx
       api-endpoint-section.tsx
+      appearance-section.tsx
       advanced-section.tsx
       kept-prompts-section.tsx
-    ui/                            Three small primitives outside the host kit: tokens, Button, Notice, StatusBar
+    ui/                            What the host kit lacks: tokens, Button, Notice, SplitSelect, StatusBar (readiness), save-bar (Save beside a part)
 
 server/                          The daemon-side contribution
   rewrite-engine/                Runs one resolved rewrite and returns a validated result
@@ -197,7 +207,7 @@ execution modes. Listing and execution resolve through the same effective regist
 | `prompt-kit.rewrite.cancel` | `jobId` | `stopped`: the model call is aborted, or false when it had already ended; either way its outcome is dropped |
 | `prompt-kit.rewrite.seen` | `jobId` | nothing; sent once the person was told in the app. An outcome no app reports seen within 4 s is notified |
 | `prompt-kit.rewrite.watch` (subscription) | `jobId` | one event, `ok{rewrittenPrompt, model, durationMs, modelMs}` or `error{code, message}`, then closes |
-| `prompt-kit.actions.enabled` (subscription) | nothing | `ready{actions, needsModel}` or `unreadable{error}`, at once and after every settings change |
+| `prompt-kit.actions.enabled` (subscription) | nothing | `ready{actions, needsModel, runningEffect}` or `unreadable{error}`, at once and after every settings change |
 | `prompt-kit.actions.list` | `customActions`, `actionOverrides` (from settings) | effective bundled + custom actions, including editable instructions and `custom`/`modified` markers, plus `rejected`; switches are **not** applied |
 | `prompt-kit.providers` | `cwd?` | daemon catalog + `available` |
 | `prompt-kit.api.test` | one endpoint + `secretsDir` | a model list or a coded error |
@@ -206,7 +216,7 @@ execution modes. Listing and execution resolve through the same effective regist
 
 The daemon reads its own settings for every rewrite, so no client read can stop one. The pills
 follow `actions.enabled`; the enabled set `E` is computed in `shared/action-registry/enabled.ts`.
-`actions.list` serves the settings screen's unsaved draft. A custom action resolves against the
+`actions.list` gives the settings screen the stored actions with their bundled instructions. A custom action resolves against the
 same registry as a bundled one and has no separate path.
 
 Starting a known `jobId` runs nothing again, and an unknown one is answered `job_lost`, so a
@@ -231,6 +241,7 @@ the CLI transport only; the API transport never reads it. The remaining fields f
 - Shared: `timeoutMs` (`TIMEOUT_MS.min..max`, default 25,000; a rewrite runs at most
   `TIMEOUT_MS.runCapMs` = 27,000 because the host drops the RPC at 30s — DEF-008), `debugLog`
   (per-rewrite `debug` lines in the plugin log; off ⇒ only `rewrite success` / `rewrite failed`),
+  `runningEffect` (whether a running rewrite is highlighted),
   `actionEnabled`, `actionOverrides` (bundled id → validated `system` + `task`; invalid or unknown overrides fail closed), `customActions` (action packs written in Settings, same
   schema as `shared/packs/`; an id that collides with another loaded action rejects both),
   `outputLanguage` (`source` or a loaded id; an unknown id ⇒

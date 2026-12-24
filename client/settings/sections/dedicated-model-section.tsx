@@ -1,19 +1,18 @@
 import { useState } from "react";
 import { SettingsAction, SettingsCard, SettingsInput, SettingsSection, SettingsSelect } from "@getpaseo/plugin/client/ui";
 import type { ProviderCatalogOutput } from "../../../shared/rpc.js";
-import type { PromptKitSettings } from "../../../shared/settings.js";
-import type { SettingsPatch } from "../draft.js";
+import type { PartDraft } from "../draft.js";
 import { MODEL_FILTER_THRESHOLD, describeFilter, filterModels } from "../model-filter.js";
+import type { SaveBarAt } from "../ui/save-bar.js";
 
 type Providers = ProviderCatalogOutput["providers"];
 
 export interface DedicatedModelSectionProps {
-  values: PromptKitSettings;
+  draft: PartDraft;
+  bar: SaveBarAt;
   /** Null until the catalog has been read. */
   providers: Providers | null;
   providersError: string | null;
-  disabled: boolean;
-  patch(update: SettingsPatch): void;
   reloadProviders(): void;
 }
 
@@ -22,13 +21,13 @@ const NONE = "";
 
 /** Dedicated provider/model/thinking for the CLI transport, with per-row errors. */
 export function DedicatedModelSection({
-  values,
+  draft,
+  bar,
   providers,
   providersError,
-  disabled,
-  patch,
   reloadProviders,
 }: DedicatedModelSectionProps) {
+  const { values, saving: disabled, patch } = draft;
   const [query, setQuery] = useState("");
   const catalog = providers ?? [];
   const provider = catalog.find((entry) => entry.provider === values.dedicatedProvider);
@@ -75,13 +74,14 @@ export function DedicatedModelSection({
           disabled={disabled || providers === null}
           onValueChange={(next) => {
             setQuery("");
-            patch({
+            patch("dedicatedProvider", {
               dedicatedProvider: next === NONE ? null : next,
               dedicatedModel: null,
               dedicatedThinkingOptionId: null,
             });
           }}
         />
+        {bar("dedicatedProvider")}
         {modelOptions.length > MODEL_FILTER_THRESHOLD ? (
           <SettingsInput
             key={`filter-${values.dedicatedProvider ?? ""}`}
@@ -100,9 +100,10 @@ export function DedicatedModelSection({
           options={[{ label: "Select a model", value: NONE }, ...shownModels]}
           disabled={disabled || provider === undefined}
           onValueChange={(next) =>
-            patch({ dedicatedModel: next === NONE ? null : next, dedicatedThinkingOptionId: null })
+            patch("dedicatedModel", { dedicatedModel: next === NONE ? null : next, dedicatedThinkingOptionId: null })
           }
         />
+        {bar("dedicatedModel")}
         <SettingsSelect
           label="Thinking"
           hint="Model default unless you choose one."
@@ -116,8 +117,9 @@ export function DedicatedModelSection({
             })),
           ]}
           disabled={disabled || model === undefined || model.thinkingOptions.length === 0}
-          onValueChange={(next) => patch({ dedicatedThinkingOptionId: next === NONE ? null : next })}
+          onValueChange={(next) => patch("dedicatedThinking", { dedicatedThinkingOptionId: next === NONE ? null : next })}
         />
+        {bar("dedicatedThinking")}
         <SettingsAction
           label="Provider catalog"
           hint={

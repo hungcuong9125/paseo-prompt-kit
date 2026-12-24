@@ -7,6 +7,7 @@ import { resolveAnswerLanguage } from "../../server/rewrite-engine/answer-langua
 import { validateRewriteOutput } from "../../server/rewrite-engine/output-validator.js";
 import { enabledActions } from "../../shared/action-registry/enabled.js";
 import { summarizeActions } from "../../shared/action-registry/registry.js";
+import type { EnabledActions } from "../../shared/rpc.js";
 import { TIMEOUT_MS, promptKitSettingsSchema } from "../../shared/settings.js";
 import { NO_AGENT, client, daemon } from "./host.js";
 import { Stage, type ComposerView } from "./promo-stage.js";
@@ -118,26 +119,26 @@ function moveClockTo(time: number): void {
   now = time;
 }
 
-/** Per running job id: the Composer it runs for, and its prompt with the answer. */
-const running = new Map<string, { readonly id: string; readonly example: typeof EXPORT }>();
+/** Per running job id: its prompt with the answer. */
+const running = new Map<string, typeof EXPORT>();
 daemon.settings = promptKitSettingsSchema.parse({});
 daemon.answer = (name, input) => {
-  const { jobId, agentId, originalPrompt } = input as { jobId: string; agentId: string | null; originalPrompt: string };
+  const { jobId, originalPrompt } = input as { jobId: string; originalPrompt: string };
   switch (name) {
     case "prompt-kit.actions.enabled": {
       const settings = promptKitSettingsSchema.parse({});
       const { actions } = summarizeActions(settings.customActions, settings.actionOverrides);
-      return { status: "ready", needsModel: true, actions: enabledActions(actions, settings) };
+      return { status: "ready", needsModel: true, runningEffect: settings.runningEffect, actions: [...enabledActions(actions, settings)] } satisfies EnabledActions;
     }
     case "prompt-kit.rewrite.start": {
       const example = [EXPORT, DARK_MODE].find(({ draft }) => draft === originalPrompt);
       if (example === undefined) throw new Error(`no rewrite of: ${originalPrompt}`);
-      running.set(jobId, { id: agentId ?? NO_AGENT, example });
+      running.set(jobId, example);
       return { limitMs: TIMEOUT_MS.runCapMs };
     }
     case "prompt-kit.rewrite.watch":
       return new Promise((resolve) => {
-        const { draft, rewrite, takesMs } = running.get(jobId)!.example;
+        const { draft, rewrite, takesMs } = running.get(jobId)!;
         const answerLanguage = resolveAnswerLanguage(null, draft)?.id ?? null;
         const checked = validateRewriteOutput({ originalPrompt: draft, output: rewrite, answerLanguage });
         if (!checked.ok) throw new Error(`PromptKit refuses this rewrite: ${checked.error.message}`);
@@ -173,7 +174,6 @@ function composerAt(t: number): ComposerView {
     shown,
     focused: t < focusedUntil,
     caret: (typing !== undefined && t > typing.from && t < typing.to) || t % 1 < 0.5,
-    rewriting: [...running.values()].some((job) => job.id === id),
     works: id === AGENT && sent,
     onSend: () => {
       composerOf(id).setPrompt("");
@@ -221,6 +221,16 @@ let fault: unknown = null;
 window.addEventListener("error", ({ error }) => (fault ??= error));
 window.addEventListener("unhandledrejection", ({ reason }) => (fault ??= reason));
 
+/** When the film first saw each of the browser's animations, which run from there on the film's clock. */
+const begun = new WeakMap<Animation, number>();
+function moveAnimationsTo(t: number): void {
+  for (const animation of document.getAnimations()) {
+    if (!begun.has(animation)) begun.set(animation, t);
+    animation.pause();
+    animation.currentTime = (t - begun.get(animation)!) * 1_000;
+  }
+}
+
 contribute(client);
 const root = createRoot(document.getElementById("root")!);
 const presses = [...PRESSES];
@@ -245,10 +255,7 @@ async function draw(frame: number): Promise<void> {
   );
   for (let turn = 0; turn < 3; turn += 1) await new Promise((resolve) => later(resolve, 0));
   movePointer(t);
-  for (const animation of document.getAnimations()) {
-    animation.pause();
-    animation.currentTime = t * 1_000;
-  }
+  moveAnimationsTo(t);
   if (fault !== null) throw fault;
 }
 

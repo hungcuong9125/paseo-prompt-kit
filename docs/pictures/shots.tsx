@@ -8,6 +8,7 @@ import { resolveAnswerLanguage } from "../../server/rewrite-engine/answer-langua
 import { validateRewriteOutput } from "../../server/rewrite-engine/output-validator.js";
 import { enabledActions } from "../../shared/action-registry/enabled.js";
 import { summarizeActions } from "../../shared/action-registry/registry.js";
+import type { EnabledActions } from "../../shared/rpc.js";
 import { TIMEOUT_MS, promptKitSettingsSchema, type PromptKitSettings } from "../../shared/settings.js";
 import { client, daemon, parts, theme, useComposers } from "./host.js";
 import { LISTING, drawInPaseoDark } from "./listing.js";
@@ -36,7 +37,7 @@ daemon.answer = (name, input) => {
     case "prompt-kit.actions.enabled": {
       const settings = daemon.settings as PromptKitSettings;
       const { actions } = summarizeActions(settings.customActions, settings.actionOverrides);
-      return { status: "ready", needsModel: false, actions: enabledActions(actions, settings) };
+      return { status: "ready", needsModel: false, runningEffect: settings.runningEffect, actions: [...enabledActions(actions, settings)] } satisfies EnabledActions;
     }
     case "prompt-kit.rewrite.start":
       return { limitMs: TIMEOUT_MS.runCapMs };
@@ -139,7 +140,7 @@ const SHOTS: Readonly<Record<string, Shot>> = {
     to: '[aria-label="Close editor"]',
     goesOn: true,
   },
-  "settings-provider-cli": { view: <Settings /> },
+  "settings-overview": { view: <Settings /> },
   "settings-direct-api": {
     values: { transport: "api", apiEndpoints: [gemini], apiEndpointId: "gemini", apiModel: "example-small" },
     view: <Settings />,

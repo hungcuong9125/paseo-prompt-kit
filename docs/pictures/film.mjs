@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { withBrowser } from "./browser.mjs";
 
 const [browserPath, outDir = join(import.meta.dirname, "../images")] = process.argv.slice(2);
-const NAME = "promptkit-rewrite-in-place";
+const NAME = "promptkit-rewrite-highlighted";
 
 const frames = mkdtempSync(join(tmpdir(), "promptkit-film-"));
 try {
@@ -23,14 +23,15 @@ try {
   const ffmpeg = (...args) => execFileSync("ffmpeg", ["-v", "error", "-y", ...args], { stdio: "inherit" });
   const input = ["-framerate", String(fps), "-i", join(frames, "%04d.png")];
   const palette = join(frames, "palette.png");
-  const small = "fps=12,scale=1280:720:flags=lanczos";
+  // The palette is chosen by what moves (`diff`): counted over whole frames, the light gets too few greens and shows bands.
+  const small = "scale=1280:720:flags=lanczos";
   ffmpeg(
     ...input,
     ...["-vf", "scale=out_color_matrix=bt709:out_range=tv,format=yuv420p"],
     ...["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"],
     ...["-c:v", "libx264", "-preset", "slow", "-crf", "16", "-movflags", "+faststart", join(outDir, `${NAME}.mp4`)],
   );
-  ffmpeg(...input, "-vf", `${small},palettegen=stats_mode=full`, "-update", "1", palette);
+  ffmpeg(...input, "-vf", `${small},palettegen=stats_mode=diff`, "-update", "1", palette);
   ffmpeg(...input, "-i", palette, "-lavfi", `${small}[x];[x][1:v]paletteuse=dither=none:diff_mode=rectangle`, "-loop", "0", join(outDir, `${NAME}.gif`));
 } finally {
   rmSync(frames, { recursive: true, force: true });

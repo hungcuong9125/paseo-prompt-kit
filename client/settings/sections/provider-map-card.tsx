@@ -1,5 +1,6 @@
 import { SettingsCard, SettingsRow, SettingsSelect } from "@getpaseo/plugin/client/ui";
 import type { ProviderCatalogOutput } from "../../../shared/rpc.js";
+import type { SaveBarAt } from "../ui/save-bar.js";
 
 type Providers = ProviderCatalogOutput["providers"];
 
@@ -17,12 +18,18 @@ export interface ProviderMapCardProps {
   /** Row-level error for one mapping, or null. */
   errorFor?(providerId: string, target: string): string | null;
   disabled: boolean;
-  onSet(providerId: string, target: string): void;
-  onRemove(providerId: string): void;
+  bar: SaveBarAt;
+  /** `row` is where the change was made, for the save bar. */
+  onSet(row: string, providerId: string, target: string): void;
+  onRemove(row: string, providerId: string): void;
 }
 
 const NONE = "";
 const REMOVE = "__remove__";
+
+/** Every row of this card, so that Advanced can tell a change made here while it is closed. */
+export const MAP_ROW = "providers:";
+const rowOf = (providerId: string) => MAP_ROW + providerId;
 
 /** Per-provider map: one row per mapped provider plus an Add row, not the whole catalog. */
 export function ProviderMapCard({
@@ -34,6 +41,7 @@ export function ProviderMapCard({
   emptyTargetsLabel,
   errorFor,
   disabled,
+  bar,
   onSet,
   onRemove,
 }: ProviderMapCardProps) {
@@ -45,7 +53,8 @@ export function ProviderMapCard({
   return (
     <SettingsCard>
       <SettingsRow label={title} hint={hint} />
-      {mapped.map(([providerId, target]) => (
+      {bar(MAP_ROW)}
+      {mapped.flatMap(([providerId, target], index) => [
         <SettingsSelect
           key={providerId}
           label={labelOf(providerId)}
@@ -60,9 +69,15 @@ export function ProviderMapCard({
             { label: "Remove mapping", value: REMOVE },
           ]}
           disabled={disabled}
-          onValueChange={(next) => (next === REMOVE ? onRemove(providerId) : onSet(providerId, next))}
-        />
-      ))}
+          onValueChange={(next) =>
+            next === REMOVE
+              ? // Its own row goes away, so Save takes that place under the row above.
+                onRemove(index === 0 ? MAP_ROW : rowOf(mapped[index - 1]![0]), providerId)
+              : onSet(rowOf(providerId), providerId, next)
+          }
+        />,
+        bar(rowOf(providerId)),
+      ])}
       {providers === null ? (
         <SettingsRow label="Loading providers…" />
       ) : firstTarget === undefined ? (
@@ -80,7 +95,7 @@ export function ProviderMapCard({
           ]}
           disabled={disabled}
           onValueChange={(providerId) => {
-            if (providerId !== NONE) onSet(providerId, firstTarget);
+            if (providerId !== NONE) onSet(rowOf(providerId), providerId, firstTarget);
           }}
         />
       )}

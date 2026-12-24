@@ -2,9 +2,9 @@
 
 Write your prompt the way it comes out. PromptKit rewrites it into a clear message before you send it to your agent in [Paseo](https://github.com/getpaseo/paseo).
 
-![A rough prompt is typed to an agent. Pressing Rewrite above the Composer replaces it with a clear one; Undo brings the rough text back, Redo the rewrite, and Send sends it. Then the first prompt of a new agent is rewritten with the PromptKit icon beside the model](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/promptkit-rewrite-in-place.gif)
+![A rough prompt is typed to an agent. Pressing Rewrite above the Composer turns the button green, with a light passing over it, until a clear prompt replaces the rough one; Undo brings the rough text back, Redo the rewrite, and Send sends it. Then the first prompt of a new agent is rewritten with the PromptKit icon beside the model](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/promptkit-rewrite-highlighted.gif)
 
-*[Watch it as a video](https://github.com/hungcuong9125/paseo-prompt-kit/blob/main/docs/images/promptkit-rewrite-in-place.mp4). It shows desktop and web; on a phone, [a new agent's first prompt](#first-use) is rewritten from the model button. The video and pictures here are drawn from the plugin's own code outside the Paseo app, so the frame around them looks a little different in the app.*
+*[Watch it as a video](https://github.com/hungcuong9125/paseo-prompt-kit/blob/main/docs/images/promptkit-rewrite-highlighted.mp4). It shows desktop and web; on a phone, [a new agent's first prompt](#first-use) is rewritten from the model button. The video and pictures here are drawn from the plugin's own code outside the Paseo app, so the frame around them looks a little different in the app.*
 
 - **Still your message.** It stays in your own voice and your language. A question stays a question, and who does what stays the same.
 - **Your details are checked.** PromptKit looks for the file names, paths, URLs, commands, code and model names it recognizes in your draft. If the rewrite lost or changed one, it is refused and your draft stays.
@@ -21,6 +21,8 @@ paseo plugin add npm:paseo-prompt-kit
 paseo plugin ls
 ```
 
+PromptKit is also in [Paseo's plugin directory](https://paseo.sh/plugins/hungcuong9125/prompt-kit): find it among the plugins in the app and press **Install**. A new version arrives there after Paseo has reviewed it.
+
 A plugin is trusted code: its server part runs unsandboxed on the machine that runs the Paseo daemon.
 
 <details>
@@ -29,13 +31,13 @@ A plugin is trusted code: its server part runs unsandboxed on the machine that r
 Pin a release from npm:
 
 ```bash
-paseo plugin add npm:paseo-prompt-kit@0.9.1
+paseo plugin add npm:paseo-prompt-kit@0.9.2
 ```
 
 Install from Git. `--ref` picks the first branch, tag or commit; a later `paseo plugin update prompt-kit` follows the repository's default branch:
 
 ```bash
-paseo plugin install hungcuong9125/paseo-prompt-kit --ref v0.9.1
+paseo plugin install hungcuong9125/paseo-prompt-kit --ref v0.9.2
 ```
 
 Install from a folder:
@@ -60,7 +62,7 @@ paseo plugin logs prompt-kit
 
 With the default settings, PromptKit uses the CLI and model of the agent you are talking to. That CLI must be on the daemon's `PATH`; `claude`, `codex`, `pi` and `opencode` are supported. To use an API instead, see [Settings](#settings).
 
-1. Write a prompt to a running agent and press the **Rewrite** pill above the Composer.
+1. Write a prompt to a running agent and press the **Rewrite** pill above the Composer. It is green while the rewrite runs.
 2. The rewrite takes the place of your text. If it fails or is refused, your text stays, a message says why, and **Try again** is there.
 3. Read it, change what you like, and send it yourself.
 
@@ -94,7 +96,7 @@ Four more are switched off until you want them:
 | **Hand over** | A clear handover: who does each job, who reports to whom, who is on duty until when, and what must wait for you. |
 | **Short and direct** | The same message, as short as it can be without losing anything the agent needs. |
 
-![The Actions list in Settings: General and Review are switched on; QA check, Hand over and Short and direct are off](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/prompt-switches.png)
+![The Actions list in Settings: General is on and Review was just switched on and saved; QA check, Hand over and Short and direct are off](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/prompt-switches.png)
 
 Switch them on under Settings → **Actions**, up to six at once. With two or more on, **Rewrite** asks which one to use.
 
@@ -111,7 +113,7 @@ Two things are gone, and what they did is done elsewhere:
 
 ## Settings
 
-Open Paseo Settings → Plugins → the `…` menu on `prompt-kit` → **Settings**. Nothing changes until you press **Save**.
+Open Paseo Settings → Plugins → the `…` menu on `prompt-kit` → **Settings**. A switch and **Output language** take effect at once. What you type or set up in several steps waits for **Save**, which appears right under it.
 
 Choose how the rewrite runs:
 
@@ -121,9 +123,11 @@ Choose how the rewrite runs:
 | One CLI model for every rewrite | Provider CLI | Dedicated model |
 | An API, usually the fastest | Direct API | Chosen under **API endpoint** |
 
-For an API, pick an endpoint, say where its key is, press **Test**, choose a model and save.
+For an API, pick an endpoint, say where its key is, press **Test**, choose a model and press **Save**.
 
 **Output language** is **Same as the prompt** unless you change it. It can also translate your prompt into English, Tiếng Việt, 日本語, 中文, 한국어, Español, Français or Deutsch, or [a language you add](https://github.com/hungcuong9125/paseo-prompt-kit/blob/main/docs/guides/output-languages.md). An answer clearly in the wrong language is refused and your draft is kept.
+
+**Highlight a running rewrite**, under **Appearance**, switches off the green pill and its moving light.
 
 Every setting, endpoint example and error code is in the [settings reference](https://github.com/hungcuong9125/paseo-prompt-kit/blob/main/docs/SETTINGS.md).
 
@@ -149,7 +153,7 @@ Key values are never logged and never sent back to the app. The file format, sto
 
 ## Reporting a bug
 
-1. In Settings → **Advanced**, switch on **Debug log** and save.
+1. In Settings → **Advanced**, switch on **Debug log**.
 2. Make the failure happen once.
 3. Run `paseo plugin logs prompt-kit` and copy the lines with the failing `request=` id, from `debug rewrite start` to `rewrite failed`.
 4. Add them to a [new issue](https://github.com/hungcuong9125/paseo-prompt-kit/issues), then switch the log off.
