@@ -12,10 +12,14 @@
       button, textarea { font: inherit; margin: 0; text-align: inherit; }
       button { color: inherit; background: none; display: flex; flex-direction: column; flex-shrink: 0; }
       textarea { display: block; width: 100%; resize: none; outline: none; line-height: 1.35; scrollbar-width: none; }
+      @keyframes turn { to { transform: rotate(360deg); } }
     </style>
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="./shots.tsx"></script>
+    <script type="module">
+      if (location.hash === "#promo") await import("./promo.tsx");
+      else await import("./shots.tsx");
+    </script>
   </body>
 </html>

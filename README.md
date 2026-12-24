@@ -2,19 +2,15 @@
 
 Write your prompt the way it comes out. PromptKit rewrites it into a clear message before you send it to your agent in [Paseo](https://github.com/getpaseo/paseo).
 
-![Pressing PromptKit above the Composer: a rough prompt is replaced by a clear one, ready to send](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/promptkit-promo.gif)
+![A rough prompt is typed to an agent. Pressing Rewrite above the Composer replaces it with a clear one; Undo brings the rough text back, Redo the rewrite, and Send sends it. Then the first prompt of a new agent is rewritten with the PromptKit icon beside the model](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/promptkit-rewrite-in-place.gif)
 
-*Recorded with an earlier version: the button is now called **Rewrite**, and the `/rewrite` command shown in the second half is gone.*
+*[Watch it as a video](https://github.com/hungcuong9125/paseo-prompt-kit/blob/main/docs/images/promptkit-rewrite-in-place.mp4). It shows desktop and web; on a phone, [a new agent's first prompt](#first-use) is rewritten from the model button. The video and pictures here are drawn from the plugin's own code outside the Paseo app, so the frame around them looks a little different in the app.*
 
 - **Still your message.** It stays in your own voice and your language. A question stays a question, and who does what stays the same.
 - **Your details are checked.** PromptKit looks for the file names, paths, URLs, commands, code and model names it recognizes in your draft. If the rewrite lost or changed one, it is refused and your draft stays.
 - **You stay in control.** The rewrite replaces the text in the Composer, and **Undo** brings yours back. PromptKit never sends anything on its own.
 - **Your chat stays clean.** The rewrite runs outside your conversation: no extra turn, tab or saved session.
 - **Your choice of model.** Use the agent's own CLI and model, another CLI model, or an API such as OpenAI, Anthropic, Google Gemini, Groq, OpenRouter, Cloudflare Workers AI or a local server.
-
-![The same message before and after General. Before: one lowercase run of text about a broken export. After: clear sentences, with the file path, the column-order limit, who receives the test results and the time unchanged](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/english-before-after.png)
-
-*A real answer from `qwen/qwen3.8-27b` to an invented draft, replayed to the Composer of a running agent on a phone. The pictures of screens on this page are drawn from the plugin's own code outside the Paseo app, so the frame around them looks a little different in the app.*
 
 ## Install
 
@@ -68,7 +64,7 @@ With the default settings, PromptKit uses the CLI and model of the agent you are
 2. The rewrite takes the place of your text. If it fails or is refused, your text stays, a message says why, and **Try again** is there.
 3. Read it, change what you like, and send it yourself.
 
-**Undo** puts your own text back and **Redo** the rewrite. **Read** shows a long rewrite and its original at reading size, with a bin that deletes both. Write on after a rewrite, and **Rewrite** takes the whole text, old and new. **Stop** ends a rewrite that takes too long.
+**Undo** puts your own text back and **Redo** the rewrite. **Read** shows a long rewrite and its original at reading size, with a bin that deletes both. Write on after a rewrite, and **Rewrite** takes the whole text, old and new. **Stop** ends a rewrite that takes too long. After you send to a running agent, **Last rewrite** opens both texts again until you start the next prompt.
 
 You can keep typing or leave while it runs. Text you changed is never overwritten: the rewrite waits behind **Rewrite ready**. If you open another screen or close the app, the rewrite finishes, and Paseo tells you when it is done.
 
@@ -84,6 +80,10 @@ You can keep typing or leave while it runs. Text you changed is never overwritte
 - A request says plainly what to do and what must not change. If it changes code or files, it may gain a sentence or two of careful practice, such as finding the cause first, and how the agent knows it is done.
 - A handover keeps every duty, deadline and who reports to whom. News, a decision or a promise stays a statement.
 - A draft that is already clear comes back almost unchanged.
+
+![The same message before and after General. Before: one lowercase run of text about a broken export. After: clear sentences, with the file path, the column-order limit, who receives the test results and the time unchanged](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/english-before-after.png)
+
+*A real answer from `qwen/qwen3.8-27b` to an invented draft, shown in the Composer of a running agent on a phone.*
 
 Four more are switched off until you want them:
 
