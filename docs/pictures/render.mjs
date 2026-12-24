@@ -88,7 +88,9 @@ try {
   }
 } finally {
   browser.removeAllListeners("exit");
+  const gone = new Promise((resolve) => browser.once("exit", resolve));
   browser.kill();
+  await gone;
   await server.close();
   rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 }

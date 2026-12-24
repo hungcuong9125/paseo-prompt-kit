@@ -41,8 +41,10 @@ interface NativeProps {
 }
 
 /** The style shorthands React Native has and CSS lacks. */
-function css({ paddingHorizontal: x, paddingVertical: y, textAlignVertical: _, flex, ...rest }: Record<string, unknown> = {}): CSSProperties {
+function css({ paddingHorizontal: x, paddingVertical: y, marginHorizontal: m, lineHeight, textAlignVertical: _, flex, ...rest }: Record<string, unknown> = {}): CSSProperties {
   return {
+    ...(m === undefined ? {} : { marginLeft: m, marginRight: m }),
+    ...(lineHeight === undefined ? {} : { lineHeight: `${String(lineHeight)}px` }),
     ...(x === undefined ? {} : { paddingLeft: x, paddingRight: x }),
     ...(y === undefined ? {} : { paddingTop: y, paddingBottom: y }),
     ...(flex === undefined ? {} : { flex: `${String(flex)} 1 0%` }),
@@ -59,8 +61,9 @@ export const Text = ({ children, style, testID }: NativeProps) => (
   <span className="text" style={css(style)} data-testid={testID}>{children}</span>
 );
 
-export const Pressable = ({ children, style, testID, accessibilityLabel, onPress, disabled }: NativeProps & { onPress?(): void; disabled?: boolean }) => (
-  <button type="button" style={css(style)} data-testid={testID} aria-label={accessibilityLabel} onClick={onPress} disabled={disabled}>
+type PressableStyle = NativeProps["style"] | ((state: { pressed: boolean }) => NativeProps["style"]);
+export const Pressable = ({ children, style, testID, accessibilityLabel, onPress, disabled }: Omit<NativeProps, "style"> & { style?: PressableStyle; onPress?(): void; disabled?: boolean }) => (
+  <button type="button" style={{ borderWidth: 0, ...css(typeof style === "function" ? style({ pressed: false }) : style) }} data-testid={testID} aria-label={accessibilityLabel} onClick={onPress} disabled={disabled}>
     {children}
   </button>
 );
@@ -97,6 +100,8 @@ const LUCIDE: Readonly<Record<string, string>> = {
   Sparkles:
     "M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0zM20 3v4M22 5h-4M4 17v2M5 18H3",
   TriangleAlert: "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01",
+  Trash2: "M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6",
+  CircleCheck: `${CIRCLE}M9 12l2 2 4-4`,
   Undo2: "M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11",
 };
 
@@ -127,9 +132,11 @@ const undrawn = (name: string) => () => {
 export const Action = undrawn("Action");
 /** On screen only while a rewrite runs, never in a picture. */
 export const ActivityIndicator = () => null;
-export const Markdown = undrawn("Markdown");
+export const Markdown = ({ children }: { children: string }) => (
+  <div style={{ fontSize: 16, lineHeight: "25px", whiteSpace: "pre-wrap" }}>{children}</div>
+);
 export const Modal = undrawn("Modal");
-export const ScrollView = undrawn("ScrollView");
+export const ScrollView = ({ children }: { children: ReactNode }) => <div className="view">{children}</div>;
 export const useComposer = undrawn("useComposer");
 
 export const SettingsSection = ({ title, info, trailing, children }: SettingsSectionProps) => (

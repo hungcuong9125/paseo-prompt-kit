@@ -10,6 +10,7 @@ import { enabledActions } from "../../shared/action-registry/enabled.js";
 import { summarizeActions } from "../../shared/action-registry/registry.js";
 import { TIMEOUT_MS, promptKitSettingsSchema, type PromptKitSettings } from "../../shared/settings.js";
 import { client, daemon, parts, theme, useComposers } from "./host.js";
+import { LISTING, drawInPaseoDark } from "./listing.js";
 
 const DRAFT =
   "heading out for the afternoon so this one is yours. the export in src/billing/export.ts still drops the last row, find out why and fix it but dont change the column order. sam is still running the import tests, have him send the results to you not me. ill look at it when im back at 5";
@@ -163,7 +164,9 @@ function topOfLine(within: Element, line: string): number {
 
 /** Draws one picture and returns the rectangle to keep. */
 async function show(name: string) {
-  const shot = SHOTS[name];
+  const banner = LISTING[name.replace("listing/", "")];
+  const shot: Shot | undefined = banner === undefined ? SHOTS[name] : { ...banner, act: async () => banner.act?.(press) };
+  if (banner !== undefined) drawInPaseoDark();
   if (shot === undefined) throw new Error(`no picture named ${name}`);
   daemon.settings = promptKitSettingsSchema.parse(shot.values ?? {});
   for (const agentId of ["before", "after"]) client.composers({ agentId })[0]?.setPrompt(DRAFT);
@@ -181,4 +184,4 @@ async function show(name: string) {
   return { x: first.left - margin, y: top - above, width: first.width + 2 * margin, height: last.bottom - top + above + below };
 }
 
-Object.assign(window, { names: Object.keys(SHOTS), show });
+Object.assign(window, { names: [...Object.keys(SHOTS), ...Object.keys(LISTING).map((name) => `listing/${name}`)], show });
