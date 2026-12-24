@@ -16,8 +16,8 @@ export const modelModeSchema = z.enum(["current", "dedicated"]);
 export const transportSchema = z.enum(["cli", "api"]);
 
 /**
- * Rewrite budget bounds. `hostRpcCapMs` is the daemon's own 30 s plugin-RPC cap; a rewrite
- * stops at `runCapMs` so PromptKit reports its own timeout before the host drops the call.
+ * Rewrite budget bounds. `runCapMs` keeps target resolution, which the start call waits for,
+ * inside `hostRpcCapMs`, the daemon's own cap on a plugin RPC.
  */
 export const TIMEOUT_MS = {
   min: 1_000,
@@ -98,4 +98,11 @@ export const promptKitSettings = defineSettings({
 
 export function isDedicatedSelectionComplete(settings: PromptKitSettings): boolean {
   return settings.dedicatedProvider !== null && settings.dedicatedModel !== null;
+}
+
+/** Whether a rewrite can only run on the model its Composer shows. */
+export function takesComposerModel(
+  settings: Pick<PromptKitSettings, "transport" | "modelMode" | "apiEndpointId">,
+): boolean {
+  return settings.transport === "cli" ? settings.modelMode === "current" : settings.apiEndpointId === null;
 }

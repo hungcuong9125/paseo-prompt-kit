@@ -2,21 +2,19 @@
 
 Write your prompt the way it comes out. PromptKit rewrites it into a clear message before you send it to your agent in [Paseo](https://github.com/getpaseo/paseo).
 
-![Pressing PromptKit above the Composer: a rough prompt is replaced by a clear one, ready to send](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/promptkit-promo.gif)
-
 - **Still your message.** It stays in your own voice and your language. A question stays a question, and who does what stays the same.
 - **Your details are checked.** PromptKit looks for the file names, paths, URLs, commands, code and model names it recognizes in your draft. If the rewrite lost or changed one, it is refused and your draft stays.
-- **You stay in control.** The rewrite replaces the text in the Composer. PromptKit never sends anything on its own.
+- **You stay in control.** The rewrite replaces the text in the Composer, and **Undo** brings yours back. PromptKit never sends anything on its own.
 - **Your chat stays clean.** The rewrite runs outside your conversation: no extra turn, tab or saved session.
 - **Your choice of model.** Use the agent's own CLI and model, another CLI model, or an API such as OpenAI, Anthropic, Google Gemini, Groq, OpenRouter, Cloudflare Workers AI or a local server.
 
-![The same message before and after General. Before: one lowercase run of text about a broken export. After: clear sentences, with the file path, the column-order limit, who receives the test results and the time unchanged](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/0.8.0/english-before-after.png)
+![The same message before and after General. Before: one lowercase run of text about a broken export. After: clear sentences, with the file path, the column-order limit, who receives the test results and the time unchanged](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/english-before-after.png)
 
-*A real answer from `qwen/qwen3.8-27b` to an invented draft, replayed to PromptKit's mobile sheet. The pictures of screens on this page are drawn from the plugin's own code outside the Paseo app, so the frame around them looks a little different in the app.*
+*A real answer from `qwen/qwen3.8-27b` to an invented draft, replayed to the Composer of a running agent on a phone. The pictures of screens on this page are drawn from the plugin's own code outside the Paseo app, so the frame around them looks a little different in the app.*
 
 ## Install
 
-You need Paseo 0.9.0 or later, on desktop, web or mobile.
+You need Paseo 0.21.2 or later, on the daemon and in every app you use: phone, desktop or web.
 
 ```bash
 paseo plugin add npm:paseo-prompt-kit
@@ -31,13 +29,13 @@ A plugin is trusted code: its server part runs unsandboxed on the machine that r
 Pin a release from npm:
 
 ```bash
-paseo plugin add npm:paseo-prompt-kit@0.8.2
+paseo plugin add npm:paseo-prompt-kit@0.9.0
 ```
 
 Install from Git. `--ref` picks the first branch, tag or commit; a later `paseo plugin update prompt-kit` follows the repository's default branch:
 
 ```bash
-paseo plugin install hungcuong9125/paseo-prompt-kit --ref v0.8.2
+paseo plugin install hungcuong9125/paseo-prompt-kit --ref v0.9.0
 ```
 
 Install from a folder:
@@ -62,17 +60,15 @@ paseo plugin logs prompt-kit
 
 With the default settings, PromptKit uses the CLI and model of the agent you are talking to. That CLI must be on the daemon's `PATH`; `claude`, `codex`, `pi` and `opencode` are supported. To use an API instead, see [Settings](#settings).
 
-**On desktop and web**
-
-1. Write a prompt to a running agent and press the **PromptKit** pill above the Composer.
-2. The text dims while the rewrite runs, then the rewrite takes its place. If the rewrite fails, your draft stays.
+1. Write a prompt to a running agent and press the **Rewrite** pill above the Composer.
+2. The rewrite takes the place of your text. If it fails or is refused, your text stays, a message says why, and **Try again** is there.
 3. Read it, change what you like, and send it yourself.
 
-You can also type `/rewrite` followed by your prompt and press Enter. This works before a new agent's first message too, where there is no pill yet. There is no agent model to use at that point, so first choose **Dedicated model** or **Direct API** in Settings.
+**Undo** puts your own text back and **Redo** the rewrite. **Read** shows a long rewrite and its original at reading size, with a bin that deletes both. Write on after a rewrite, and **Rewrite** takes the whole text, old and new. **Stop** ends a rewrite that takes too long.
 
-**On mobile**
+You can keep typing or leave while it runs. Text you changed is never overwritten: the rewrite waits behind **Rewrite ready**. If you open another screen or close the app, the rewrite finishes, and Paseo tells you when it is done.
 
-Write in the Composer and press the pill. A sheet opens with your text, and with only one prompt switched on it is rewritten at once. **Send** in the sheet gives the message to the agent; **✕** closes the sheet and leaves the Composer as it was. `/rewrite` is not available on mobile.
+**The first prompt of a new agent** has no pill yet. On a phone, tap the model button under the prompt, then **Rewrite prompt**. On desktop and web, press the PromptKit icon beside the model. With the default settings, choose the new agent's model first.
 
 > [!TIP]
 > To be sure a passage comes back exactly as written, put it in backticks or a fenced code block. For long material such as a log or a spec, attach a file and refer to it in the prompt.
@@ -94,11 +90,20 @@ Four more are switched off until you want them:
 | **Hand over** | A clear handover: who does each job, who reports to whom, who is on duty until when, and what must wait for you. |
 | **Short and direct** | The same message, as short as it can be without losing anything the agent needs. |
 
-![The Actions list in Settings: General and Review are switched on; QA check, Hand over and Short and direct are off](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/0.8.0/prompt-switches.png)
+![The Actions list in Settings: General and Review are switched on; QA check, Hand over and Short and direct are off](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/prompt-switches.png)
 
-Switch them on under Settings → **Actions**, up to six at once. With two or more on, the pill opens a menu so you can choose (on mobile, each has its own button).
+Switch them on under Settings → **Actions**, up to six at once. With two or more on, **Rewrite** asks which one to use.
 
 Under Settings → **Prompts** you can edit any of them or add your own. An update never replaces a prompt you edited. To take the new text, press **Edit**, then **Reset to bundled default**, confirm, and **Save**.
+
+## Coming from 0.8 or earlier
+
+Two things are gone, and what they did is done elsewhere:
+
+| Gone | What to do instead |
+|---|---|
+| The `/rewrite <prompt>` command | Write the prompt and press **Rewrite**, or **Rewrite prompt** where there is no agent yet. |
+| The PromptKit sheet on the phone as the place where you rewrite, with its **Send** | The rewrite lands in the Composer on the phone too. Send with Paseo's own button. |
 
 ## Settings
 
@@ -132,8 +137,10 @@ Key values are never logged and never sent back to the app. The file format, sto
 - **Read the rewrite before you send it.** PromptKit checks for lost details, for a wrong language, and for answers that are not a rewrite. It cannot check that every meaning survived.
 - The check that refuses a rewrite for swapping who does what for whom works on Vietnamese drafts only; in every other language this rests on the instructions given to the model.
 - A translated rewrite can lose a sentence. Compare it with your draft.
-- **A rewrite has at most 27 seconds**, because Paseo ends a plugin call at 30. If a CLI model is too slow, choose a faster one or use Direct API.
-- **A Paseo update can break the rewrite in place.** Paseo 0.9.0 gives plugins no way to read or change the Composer's text, so PromptKit works through the page itself, and on mobile through a sheet. If it cannot be sure it has the right Composer, or you changed the text meanwhile, it does not replace anything.
+- **A rewrite has at most 27 seconds**, whatever the timeout setting says. If a CLI model is too slow, choose a faster one or use Direct API.
+- **The last 20 prompts and their rewrites are kept on your device for a week**, so Undo works after you close the app. **Clear** under **On this device** in PromptKit's settings removes them. Do that before you remove the plugin, because Paseo does not delete them with it.
+- **The first prompt's rewrite stays with that prompt.** Once you send it, its rewrite and original can no longer be opened.
+- **On a phone, a full-screen picture or menu can hide the message** that a rewrite is done. The rewrite is not lost; it waits at its Composer.
 - An API endpoint needs a fixed key. There is no OAuth sign-in; use the provider's CLI for that.
 
 ## Reporting a bug
@@ -149,10 +156,10 @@ The lines hold no text from your draft or the model's answer. They do name agent
 
 - [Changelog](https://github.com/hungcuong9125/paseo-prompt-kit/blob/main/CHANGELOG.md)
 - [Settings reference](https://github.com/hungcuong9125/paseo-prompt-kit/blob/main/docs/SETTINGS.md) and [API keys](https://github.com/hungcuong9125/paseo-prompt-kit/blob/main/docs/API-KEYS.md)
-- [How a rewrite works](https://github.com/hungcuong9125/paseo-prompt-kit/blob/main/docs/HOW-IT-WORKS.md): the Composer, the mobile sheet and the checks in detail
+- [How a rewrite works](https://github.com/hungcuong9125/paseo-prompt-kit/blob/main/docs/HOW-IT-WORKS.md): the Composer, leaving while it runs, and the checks in detail
 - [Extending PromptKit](https://github.com/hungcuong9125/paseo-prompt-kit/blob/main/docs/EXTENDING.md): bundle a prompt or a language, or add an API protocol or a CLI
 - [How the code is organized](https://github.com/hungcuong9125/paseo-prompt-kit/blob/main/docs/CORE.md)
 
 ## License
 
-MIT, see [LICENSE](https://github.com/hungcuong9125/paseo-prompt-kit/blob/main/LICENSE). PromptKit contains no copied upstream code. Its way of reaching the Composer's text follows [paseo-emoji](https://github.com/YoseptF/paseo-emoji) (MIT), and it runs on [Paseo](https://github.com/getpaseo/paseo) (Apache-2.0) through its public plugin SDK.
+MIT, see [LICENSE](https://github.com/hungcuong9125/paseo-prompt-kit/blob/main/LICENSE). PromptKit contains no copied upstream code. It runs on [Paseo](https://github.com/getpaseo/paseo) (Apache-2.0) through its public plugin SDK.

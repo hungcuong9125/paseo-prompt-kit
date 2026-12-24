@@ -1,10 +1,12 @@
 /**
- * Stand-in for what the Paseo app gives a plugin: React Native primitives, settings rows, theme and toast.
+ * Stand-in for what the Paseo app gives a plugin: React Native primitives, settings rows, Composers, theme and toast.
  * Sizes and colours follow the app's dark theme; the words in a picture come from the plugin's own screens.
  */
-import { Children, createElement, useState, type CSSProperties, type ReactNode, type Ref } from "react";
-import type { PluginTheme } from "@getpaseo/plugin";
+import { Children, createElement, useState, useSyncExternalStore, type ComponentType, type CSSProperties, type ReactNode, type Ref } from "react";
+import type { PluginIconProps, PluginTheme, SettingsDefinition } from "@getpaseo/plugin";
+import type { PluginClientContext, PluginComposer } from "@getpaseo/plugin/client";
 import type {
+  ComposerPillProps,
   SettingsActionProps,
   SettingsInputProps,
   SettingsRowProps,
@@ -81,18 +83,60 @@ export const TextInput = ({ value, onChangeText, editable, style, testID, placeh
     style: { ...css(style), ...(style?.maxHeight === undefined ? {} : { fieldSizing: "content" }) },
   });
 
-const Icon = ({ path, size = 14, color = c.foregroundMuted }: { path: string; size?: number; color?: string }) => (
+const Shape = ({ path, size = 14, color = c.foregroundMuted }: { path: string; size?: number; color?: string }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
     <path d={path} />
   </svg>
 );
 const CIRCLE = "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20";
 
+/** The Lucide shapes of the icons in the pictures; the app has them all. */
+const LUCIDE: Readonly<Record<string, string>> = {
+  BookOpen: "M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z",
+  RotateCw: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5",
+  Sparkles:
+    "M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0zM20 3v4M22 5h-4M4 17v2M5 18H3",
+  TriangleAlert: "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01",
+  Undo2: "M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11",
+};
+
+export function Icon({ name, size, color }: { name: string; size?: number; color?: string }) {
+  const path = LUCIDE[name];
+  if (path === undefined) throw new Error(`no shape for the icon ${name}`);
+  return <Shape path={path} size={size} color={color} />;
+}
+
+export const ComposerPill = ({ icon, label, onPress }: ComposerPillProps) => {
+  const Drawn = icon as ComponentType<PluginIconProps>;
+  return (
+    <button
+      type="button"
+      data-pill={label}
+      onClick={() => void onPress()}
+      style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 32, padding: "0 12px", border: `1px solid ${c.border}`, borderRadius: 16, background: c.surface1, color: c.foregroundMuted }}
+    >
+      {typeof icon === "string" ? <Icon name={icon} /> : <Drawn size={14} color={c.foregroundMuted} />}
+      {label}
+    </button>
+  );
+};
+
+const undrawn = (name: string) => () => {
+  throw new Error(`the stand-in host has no ${name}`);
+};
+export const Action = undrawn("Action");
+/** On screen only while a rewrite runs, never in a picture. */
+export const ActivityIndicator = () => null;
+export const Markdown = undrawn("Markdown");
+export const Modal = undrawn("Modal");
+export const ScrollView = undrawn("ScrollView");
+export const useComposer = undrawn("useComposer");
+
 export const SettingsSection = ({ title, info, trailing, children }: SettingsSectionProps) => (
   <section data-section={title} style={{ marginBottom: 16 }}>
     <div style={{ display: "flex", alignItems: "center", gap: 8, minHeight: 32, padding: "0 0 4px 4px", marginBottom: 4 }}>
       <span style={{ fontSize: 13, color: c.foregroundMuted }}>{title}</span>
-      {info === undefined ? null : <Icon path={`${CIRCLE}M12 16v-4M12 8h.01`} />}
+      {info === undefined ? null : <Shape path={`${CIRCLE}M12 16v-4M12 8h.01`} />}
       <span style={{ flex: 1 }} />
       {trailing}
     </div>
@@ -140,7 +184,7 @@ export const SettingsSelect = ({ value, options, onValueChange: _, disabled: _d,
   <SettingsRow {...row}>
     <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
       {options.find((option) => option.value === value)?.label}
-      <Icon path="m6 9 6 6 6-6" />
+      <Shape path="m6 9 6 6 6-6" />
     </span>
   </SettingsRow>
 );
@@ -178,11 +222,13 @@ export const SettingsAction = ({ actionLabel, onPress, disabled, ...row }: Setti
   </SettingsRow>
 );
 
-/** No picture shows a message, so one that turns up is a fault in the picture. */
-const say = (message: string) => {
-  throw new Error(message);
+/** A picture shows no error, so one that turns up is a fault in the picture. */
+const toastApi = {
+  show: () => {},
+  error: (message: string) => {
+    throw new Error(message);
+  },
 };
-const toastApi = { show: say, error: say };
 export const useToast = () => toastApi;
 
 /** What the plugin reads from the app: a settings document and the daemon's answers, both set by a picture. */
@@ -200,9 +246,57 @@ export function useRpc({ name }: { name: string }) {
   return call;
 }
 
-export const usePaseo = () => ({});
-
-export function useSettings() {
-  const [state] = useState(() => ({ status: "ready", revision: "1", saving: false, saveError: null, values: daemon.settings, save: async () => true }));
+export function useSettings({ scope, schema }: SettingsDefinition) {
+  const [state] = useState(() => ({
+    status: "ready",
+    revision: "1",
+    saving: false,
+    saveError: null,
+    values: scope === "device" ? schema.parse({}) : daemon.settings,
+    save: async () => true,
+  }));
   return state;
 }
+
+export const AppState = { currentState: "active" };
+
+const prompts = new Map<string, string>();
+const composerListeners = new Set<() => void>();
+function composer(agentId: string) {
+  const setPrompt = (text: string) => {
+    prompts.set(agentId, text);
+    for (const listener of composerListeners) listener();
+  };
+  return { prompt: prompts.get(agentId) ?? "", setPrompt } as PluginComposer;
+}
+
+export function useComposers({ agentId }: { agentId: string }) {
+  useSyncExternalStore(
+    (listener) => {
+      composerListeners.add(listener);
+      return () => composerListeners.delete(listener);
+    },
+    () => prompts.get(agentId),
+  );
+  return [composer(agentId)];
+}
+
+export const parts = new Map<string, ComponentType<never>>();
+const keep = ({ id, Component }: { id: string; Component: ComponentType<never> }) => {
+  parts.set(id, Component);
+  return () => {};
+};
+
+/** What the plugin's entry is called with; what it adds beside a Composer or in Settings lands in `parts`. */
+export const client = {
+  rpc: async ({ name }: { name: string }, input: unknown) => daemon.answer(name, input),
+  subscribe({ name }: { name: string }, input: unknown, onEvent: (event: unknown) => void) {
+    queueMicrotask(() => onEvent(daemon.answer(name, input)));
+    return Object.assign(() => {}, { ready: Promise.resolve() });
+  },
+  composers: ({ agentId }: { agentId: string }) => [composer(agentId)],
+  addComposerPillItem: ({ Component }: { Component: ComponentType<never> }) => keep({ id: "pills", Component }),
+  addSettingsScreen: ({ Component }: { Component: ComponentType<never> }) => keep({ id: "settings", Component }),
+  addComposerItem: () => () => {},
+  addNewWorkspaceItem: () => () => {},
+} as unknown as PluginClientContext;

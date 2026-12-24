@@ -1,7 +1,7 @@
 import { SettingsAction, SettingsCard, SettingsRow, SettingsSection, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import type { ActionSummary, ActionsListOutput } from "../../../shared/rpc.js";
 import type { PromptKitSettings } from "../../../shared/settings.js";
-import { MAX_ENABLED_ACTIONS, enabledActions } from "../../actions/enabled.js";
+import { MAX_ENABLED_ACTIONS, enabledActions } from "../../../shared/action-registry/enabled.js";
 import type { SettingsPatch } from "../draft.js";
 
 export interface ActionsSectionProps {
@@ -26,7 +26,7 @@ export function ActionsSection({ actions, rejected, error, values, disabled, pat
   return (
     <SettingsSection
       title="Actions"
-      info={`One enabled action makes the pill rewrite at once; two or more make it a menu to choose from. Up to ${MAX_ENABLED_ACTIONS} can be on. Add your own under Custom actions.`}
+      info={`With one enabled action, Rewrite runs it at once; with two or more it asks which. Up to ${MAX_ENABLED_ACTIONS} can be on. Add your own under Prompts.`}
     >
       <SettingsCard>
         {error !== null ? (
@@ -42,7 +42,7 @@ export function ActionsSection({ actions, rejected, error, values, disabled, pat
         ) : actions.length === 0 ? (
           <SettingsRow
             label="No action pack is loaded"
-            hint="Add one under Custom actions below."
+            hint="Add one under Prompts below."
           />
         ) : actions.length === 1 && enabledCount === 1 ? (
           <SettingsRow label={actions[0]!.title} hint={`Always on · ${hintFor(actions[0]!)}`} />

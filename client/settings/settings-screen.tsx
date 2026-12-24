@@ -13,7 +13,7 @@ import {
 } from "../../shared/rpc.js";
 import type { ActionPack, ActionOverrides } from "../../shared/action-registry/schema.js";
 import { promptKitSettings } from "../../shared/settings.js";
-import { describeEnabledLimit, enabledActions } from "../actions/enabled.js";
+import { describeEnabledLimit, enabledActions } from "../../shared/action-registry/enabled.js";
 import { useSettingsDraft } from "./draft.js";
 import { describeReadiness } from "./readiness.js";
 import { BundledPromptsSection } from "./sections/bundled-prompts-section.js";
@@ -95,7 +95,7 @@ function ReadyScreen({ settings, theme, layout }: { settings: ReadySettings } & 
   const { values } = draft;
   const disabled = draft.saving;
   const [pendingEditor, setPendingEditor] = useState(false);
-  const saveDraft = { ...draft, problem: draft.problem ?? (pendingEditor ? "Apply or cancel the custom action editor before saving." : null) };
+  const saveDraft = { ...draft, problem: draft.problem ?? (pendingEditor ? "Apply or cancel the prompt you are editing before saving." : null) };
 
   const enabledCount =
     catalogs.actions === null ? null : enabledActions(catalogs.actions, values).length;

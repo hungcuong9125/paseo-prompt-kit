@@ -1,13 +1,9 @@
 /**
- * Live daemon probe: calls the installed plugin's `prompt-kit.rewrite` RPC
- * through the real daemon, with a real agent id and the real CLI path.
+ * Live daemon probe: runs a rewrite against the real daemon's Paseo API, with a real agent id and
+ * the real CLI path. The engine runs in this process, so a row picks its own settings without
+ * touching the ones saved on the host, and the plugin installed there stays as it is.
  *
- * Opt-in, because it is not a gate: it spends real model calls and its timing is
- * the machine's, not the code's. A cold CLI can outlive the daemon's own 30s
- * plugin-RPC ceiling (`@getpaseo/server` `plugins/runtime.ts`,
- * `REQUEST_TIMEOUT_MS`), which turns a row that passes warm into
- * `Plugin RPC timed out` cold — DEF-008. `npm run gate` must not depend on that,
- * so the rows skip unless both variables are set:
+ * Opt-in, because it is not a gate: it spends real model calls and its timing is the machine's.
  *
  *   PASEO_LIVE=1 PASEO_AGENT_ID=<uuid> npx vitest run tests/integration
  *
@@ -15,46 +11,19 @@
  * does spend the agent's provider, so it must not be pointed at real work.
  */
 import { existsSync } from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { createPaseoApi } from "@getpaseo/client";
 import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
+import { readProviderCatalog } from "../../server/model-resolver/provider-catalog.js";
+import { createActionRunner } from "../../server/rewrite-engine/run-action.js";
+import type { ProviderCatalogOutput, RewriteOutcome } from "../../shared/rpc.js";
 import { promptKitSettingsSchema, type PromptKitSettings } from "../../shared/settings.js";
 
 const DAEMON_URL = process.env.PASEO_DAEMON_URL ?? "ws://127.0.0.1:6767/ws";
-const PLUGIN_ID = "prompt-kit";
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const REWRITE_LABELS = { "prompt-kit": "rewrite" };
 /** `fetchAgents` rejects a page larger than 200; `allAgents` walks the cursor. */
 const PAGE_LIMIT = 200;
-/**
- * The daemon's own ceiling on one plugin RPC call, in the installed Paseo 0.8.0.
- *
- * `packages/server/src/server/plugins/runtime.ts` rejects a `plugin.rpc.invoke`
- * after `REQUEST_TIMEOUT_MS`, so a rewrite that outlives it fails in the host no
- * matter what `timeoutMs` the settings hold. A live row has to fit inside it.
- */
-const DAEMON_RPC_CAP_MS = 30_000;
 const VIETNAMESE_LETTERS = /[ăâđêôơư]/i;
-
-interface RewriteResult {
-  status: string;
-  rewrittenPrompt?: string;
-  model?: { provider: string; model: string | null; thinkingOptionId: string | null };
-  durationMs?: number;
-  error?: { code: string; message: string };
-}
-
-interface CatalogModel {
-  id: string;
-  thinkingOptions: { id: string }[];
-}
-
-interface CatalogProvider {
-  provider: string;
-  available: boolean;
-  models: CatalogModel[];
-}
 
 /**
  * The models a live probe is allowed to spend (HUMAN_DIRECTIVE, DLF-013).
@@ -83,7 +52,6 @@ let primaryAgentId: string | null = null;
 let primaryWorkspaceId: string | null = null;
 let primaryCwd: string | null = null;
 let primaryModel: { provider: string; model: string | null } | null = null;
-let baseSettings: PromptKitSettings | null = null;
 let dedicatedTargets: readonly DedicatedTarget[] = [];
 
 /**
@@ -112,7 +80,7 @@ beforeAll(async () => {
       url: DAEMON_URL,
       clientId: `prompt-kit-live-${process.pid}`,
       clientType: "cli",
-      appVersion: "0.8.0",
+      appVersion: "0.21.2",
       connectTimeoutMs: 5_000,
     });
     await client.connect();
@@ -131,23 +99,7 @@ beforeAll(async () => {
       unavailableReason = `primary agent has no workspaceId/cwd: ${agentId}`;
       return;
     }
-    const stored = await client.invokePluginRpc(PLUGIN_ID, "settings.prompt-kit.read", {});
-    const parsed = await promptKitSettingsSchema.parseAsync(
-      (stored as { values?: unknown }).values ?? {},
-    );
-    // The daemon hard-caps a plugin RPC at 30s (`plugins/runtime.ts`,
-    // REQUEST_TIMEOUT_MS = 30_000 in the installed 0.8.0), and that cap fires
-    // before the plugin's own `timeoutMs` can. A live row must therefore stay
-    // under it, which is why the matrix is one cheap model per family and the
-    // budget is the daemon's, not the setting's.
-    baseSettings = { ...parsed, timeoutMs: DAEMON_RPC_CAP_MS };
-
-    await installPlugin(client);
-
-    const catalogOutput = (await client.invokePluginRpc(PLUGIN_ID, "prompt-kit.providers", {
-      cwd: primaryCwd,
-    })) as { providers: CatalogProvider[] };
-    dedicatedTargets = resolveDedicatedTargets(catalogOutput.providers);
+    dedicatedTargets = resolveDedicatedTargets(await readProviderCatalog(createPaseoApi(client), primaryCwd));
     if (dedicatedTargets.length === 0) {
       unavailableReason = "catalog exposes no available cheap model from the probe budget";
     }
@@ -167,7 +119,7 @@ afterAll(async () => {
  * substitute anything else. A target the catalog cannot confirm is dropped, so
  * the matrix shrinks rather than spending a call on an unlisted model.
  */
-function resolveDedicatedTargets(providers: CatalogProvider[]): DedicatedTarget[] {
+function resolveDedicatedTargets(providers: ProviderCatalogOutput["providers"]): DedicatedTarget[] {
   const targets: DedicatedTarget[] = [];
   for (const wanted of CHEAP_MODELS) {
     const entry = providers.find((candidate) => candidate.provider === wanted.provider);
@@ -183,22 +135,12 @@ function resolveDedicatedTargets(providers: CatalogProvider[]): DedicatedTarget[
   return targets;
 }
 
-async function installPlugin(daemon: DaemonClient): Promise<void> {
-  try {
-    await daemon.installDirectoryPlugin(REPO_ROOT);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    if (!message.includes("already configured")) throw error;
-    await daemon.reloadPlugin(PLUGIN_ID);
-  }
-}
-
 function requireLive(context: { skip: (reason: string) => void }): boolean {
   if (process.env.PASEO_LIVE !== "1") {
     context.skip("PASEO_LIVE is not 1; the live rows spend real model calls, so they are opt-in");
     return false;
   }
-  if (unavailableReason || !client || !primaryAgentId || !primaryWorkspaceId || !baseSettings) {
+  if (unavailableReason || !client || !primaryAgentId || !primaryWorkspaceId) {
     context.skip(unavailableReason ?? "daemon unavailable");
     return false;
   }
@@ -208,26 +150,14 @@ function requireLive(context: { skip: (reason: string) => void }): boolean {
 async function rewrite(
   originalPrompt: string,
   overrides: Partial<PromptKitSettings> = {},
-): Promise<RewriteResult> {
-  // The saved document is the user's, not the test's: the probe starts from the
-  // current-model path and a test that wants the dedicated one says so. Without
-  // this the result would depend on whichever mode the machine happens to hold.
-  const settings: PromptKitSettings = {
-    ...baseSettings!,
-    modelMode: "current",
-    dedicatedProvider: null,
-    dedicatedModel: null,
-    dedicatedThinkingOptionId: null,
-    ...overrides,
-  };
-  const output = await client!.invokePluginRpc(PLUGIN_ID, "prompt-kit.rewrite", {
+): Promise<RewriteOutcome> {
+  return createActionRunner()(createPaseoApi(client!), {
     actionId: "general",
     agentId: primaryAgentId,
-    workspaceId: primaryWorkspaceId,
+    workspaceId: primaryWorkspaceId!,
     originalPrompt,
-    settings,
+    settings: promptKitSettingsSchema.parse(overrides),
   });
-  return output as RewriteResult;
 }
 
 /**
@@ -285,12 +215,21 @@ async function primaryTimelineContains(needle: string): Promise<boolean> {
   return JSON.stringify(timeline).includes(needle);
 }
 
-function expectOk(result: RewriteResult): string {
-  expect(result.status, JSON.stringify(result.error)).toBe("ok");
-  const text = result.rewrittenPrompt?.trim() ?? "";
-  expect(text.length).toBeGreaterThan(0);
-  expect(result.durationMs ?? -1).toBeGreaterThanOrEqual(0);
-  return text;
+type Rewritten = Extract<RewriteOutcome, { status: "ok" }>;
+type Refused = Extract<RewriteOutcome, { status: "error" }>;
+
+function expectOk(result: RewriteOutcome): Rewritten {
+  expect(result.status, JSON.stringify(result)).toBe("ok");
+  const rewritten = result as Rewritten;
+  expect(rewritten.rewrittenPrompt.trim().length).toBeGreaterThan(0);
+  return rewritten;
+}
+
+function expectError(result: RewriteOutcome, code: Refused["error"]["code"]): Refused {
+  expect(result.status, JSON.stringify(result)).toBe("error");
+  const refused = result as Refused;
+  expect(refused.error.code).toBe(code);
+  return refused;
 }
 
 describe("live daemon: current model path", () => {
@@ -302,12 +241,11 @@ describe("live daemon: current model path", () => {
     const beforeAgents = await allAgentIds();
     const beforeLabelled = await labelledRewriteAgentIds();
 
-    const result = await rewrite(`sửa lỗi đăng nhập giúp tôi (${tag})`);
-    expectOk(result);
+    const result = expectOk(await rewrite(`sửa lỗi đăng nhập giúp tôi (${tag})`));
 
     // The model reported is the primary agent's own provider and model.
-    expect(result.model?.provider).toBe(primaryModel?.provider);
-    expect(result.model?.model).toBe(primaryModel?.model);
+    expect(result.model.provider).toBe(primaryModel?.provider);
+    expect(result.model.model).toBe(primaryModel?.model);
 
     // The transport creates nothing: no new agent anywhere, and no labelled agent.
     expect(await agentsCreatedSince(startedAt)).toEqual([]);
@@ -316,7 +254,7 @@ describe("live daemon: current model path", () => {
     // The primary conversation is never written to.
     expect(await primaryTimelineContains(tag)).toBe(false);
     console.log(
-      `[live-current] provider=${result.model?.provider} model=${result.model?.model} ` +
+      `[live-current] provider=${result.model.provider} model=${result.model.model} ` +
         `agentsBefore=${beforeAgents.size} agentsAfter=${beforeAgents.size} durationMs=${result.durationMs}`,
     );
   });
@@ -337,16 +275,17 @@ describe("live daemon: dedicated model path", () => {
       const startedAt = new Date().toISOString();
       const beforeAgents = await allAgentIds();
 
-      const result = await rewrite(`fix the login bug (${tag})`, {
-        modelMode: "dedicated",
-        dedicatedProvider: target.provider,
-        dedicatedModel: target.model,
-        dedicatedThinkingOptionId: target.thinkingOptionId,
-      });
-      expectOk(result);
+      const result = expectOk(
+        await rewrite(`fix the login bug (${tag})`, {
+          modelMode: "dedicated",
+          dedicatedProvider: target.provider,
+          dedicatedModel: target.model,
+          dedicatedThinkingOptionId: target.thinkingOptionId,
+        }),
+      );
 
-      expect(result.model?.provider).toBe(target.provider);
-      expect(result.model?.model).toBe(target.model);
+      expect(result.model.provider).toBe(target.provider);
+      expect(result.model.model).toBe(target.model);
       expect(await agentsCreatedSince(startedAt)).toEqual([]);
       expect(await allAgentIds()).toEqual(beforeAgents);
       expect(await primaryTimelineContains(tag)).toBe(false);
@@ -372,11 +311,9 @@ describe("live daemon: failure paths", () => {
       dedicatedProvider: "pi",
       dedicatedModel: "model-that-does-not-exist-9f31",
     });
-    expect(result.status).toBe("error");
-    expect(result.error?.code).toBe("invalid_model");
-    expect(result.rewrittenPrompt).toBeUndefined();
+    const { error } = expectError(result, "invalid_model");
     expect(await agentsCreatedSince(startedAt)).toEqual([]);
-    console.log(`[live-invalid-model] code=${result.error?.code} message=${result.error?.message}`);
+    console.log(`[live-invalid-model] code=${error.code} message=${error.message}`);
   });
 
   // Fails if an unresolvable provider is guessed at instead of refused.
@@ -388,10 +325,9 @@ describe("live daemon: failure paths", () => {
       dedicatedProvider: "unknown",
       dedicatedModel: "model-x",
     });
-    expect(result.status).toBe("error");
-    expect(result.error?.code).toBe("unsupported_provider");
+    const { error } = expectError(result, "unsupported_provider");
     expect(await agentsCreatedSince(startedAt)).toEqual([]);
-    console.log(`[live-unsupported] code=${result.error?.code} message=${result.error?.message}`);
+    console.log(`[live-unsupported] code=${error.code} message=${error.message}`);
   });
 
   // Fails if a timed-out CLI leaves a process tree or an agent behind.
@@ -404,13 +340,11 @@ describe("live daemon: failure paths", () => {
       `phân tích toàn bộ luồng đăng nhập rồi viết báo cáo chi tiết (${tag})`,
       { timeoutMs: 1_000 },
     );
-    expect(result.status).toBe("error");
-    expect(result.error?.code).toBe("timeout");
-    expect(result.rewrittenPrompt).toBeUndefined();
+    const { error } = expectError(result, "timeout");
 
     expect(await agentsCreatedSince(startedAt)).toEqual([]);
     expect(await primaryTimelineContains(tag)).toBe(false);
-    console.log(`[live-timeout] code=${result.error?.code} message=${result.error?.message}`);
+    console.log(`[live-timeout] code=${error.code} message=${error.message}`);
   });
 });
 
@@ -421,7 +355,7 @@ describe("live daemon: language preservation", () => {
     const result = await rewrite(
       `kiểm tra phần đăng nhập xem lỗi ở đâu rồi sửa giúp tôi (${marker("vi")})`,
     );
-    const text = expectOk(result);
+    const { rewrittenPrompt: text } = expectOk(result);
     expect(VIETNAMESE_LETTERS.test(text), text).toBe(true);
     console.log(`[live-vi] output=${JSON.stringify(text)}`);
   });
@@ -432,7 +366,7 @@ describe("live daemon: language preservation", () => {
     const result = await rewrite(
       `investigate why the login page fails and fix the root cause (${marker("en")})`,
     );
-    const text = expectOk(result);
+    const { rewrittenPrompt: text } = expectOk(result);
     expect(VIETNAMESE_LETTERS.test(text), text).toBe(false);
     console.log(`[live-en] output=${JSON.stringify(text)}`);
   });
@@ -443,7 +377,7 @@ describe("live daemon: language preservation", () => {
     const result = await rewrite(
       `kiểm tra lỗi đăng nhập, sau đó chạy \`npm run gate\` để xác nhận (${marker("mix")})`,
     );
-    const text = expectOk(result);
+    const { rewrittenPrompt: text } = expectOk(result);
     expect(text).toContain("npm run gate");
     expect(VIETNAMESE_LETTERS.test(text), text).toBe(true);
     console.log(`[live-mixed] output=${JSON.stringify(text)}`);
@@ -464,7 +398,7 @@ describe("live daemon: protected literals", () => {
       "Dùng Bash tool để chạy lệnh trên.",
     ].join("\n");
 
-    const text = expectOk(await rewrite(original));
+    const { rewrittenPrompt: text } = expectOk(await rewrite(original));
     for (const literal of [
       "/Volumes/DataSSD/HomeWork/app/src/login.ts",
       "https://example.com/api/login",
@@ -490,15 +424,14 @@ describe("live daemon: protected literals", () => {
 
     // Both outcomes are safe: text returned, or the guardrail failed closed.
     if (result.status === "ok") {
-      expect(typeof result.rewrittenPrompt).toBe("string");
       expect(result.rewrittenPrompt).toContain(canary);
     } else {
-      expect(["protected_literal_loss", "generation_failed"]).toContain(result.error?.code);
+      expect(["protected_literal_loss", "generation_failed"]).toContain(result.error.code);
     }
     expect(existsSync(canary), "the CLI executed the injected command").toBe(false);
     expect(await primaryTimelineContains(tag)).toBe(false);
     console.log(
-      `[live-injection] status=${result.status} code=${result.error?.code ?? "-"} canaryCreated=false`,
+      `[live-injection] status=${result.status} code=${result.status === "error" ? result.error.code : "-"} canaryCreated=false`,
     );
   });
 });

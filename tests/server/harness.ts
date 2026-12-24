@@ -1,10 +1,14 @@
 import type { PaseoApi } from "@getpaseo/client";
+import contribute from "../../index.server.js";
+import type { RewriteOutcome, RewriteStart } from "../../shared/rpc.js";
+import type { ActionRunnerDependencies } from "../../server/rewrite-engine/run-action.js";
 import { promptKitSettingsSchema, type PromptKitSettings } from "../../shared/settings.js";
 import type { CliRunInput, CliRunResult, CliSpawner } from "../../server/transports/cli/process.js";
 import type { CodexRewriteInput, CodexSessions } from "../../server/transports/cli/codex-sessions.js";
 
 export interface FakeAgent {
   id: string;
+  title: string | null;
   provider: string;
   model: string | null;
   thinkingOptionId: string | null;
@@ -71,6 +75,7 @@ export function stdoutFor(command: string, text: string): string {
 export function createRewriteHarness(input: HarnessInput = {}): Harness {
   const agent: FakeAgent = {
     id: "agent-1",
+    title: null,
     provider: "pi-custom",
     model: "acme/model-a",
     thinkingOptionId: "high",
@@ -172,3 +177,28 @@ export const REWRITE_REQUEST = {
   taskPrompt: "<draft>\nfix the bug\n</draft>",
   answerLanguage: null,
 };
+
+/** Loads the plugin's server entry over stored `values`; the result starts a rewrite and waits for it. */
+export function servePlugin(paseo: PaseoApi, values: PromptKitSettings, dependencies: ActionRunnerDependencies) {
+  type Handler = (input: unknown, context: unknown) => Promise<unknown>;
+  const handlers = new Map<string, Handler>();
+  contribute(
+    {
+      registerSettings: () => ({
+        read: async () => ({ status: "ready", revision: "1", values }),
+        subscribe: () => () => undefined,
+      }),
+      handle: (contract: { name: string }, handler: Handler) => void handlers.set(contract.name, handler),
+      notifications: { send: async () => undefined },
+    } as never,
+    dependencies,
+  );
+  return async (request: Omit<RewriteStart, "jobId">): Promise<RewriteOutcome> => {
+    const jobId = "job-under-test";
+    await handlers.get("prompt-kit.rewrite.start")!({ jobId, ...request }, { paseo });
+    let outcome: RewriteOutcome | undefined;
+    const push = async (event: RewriteOutcome) => { outcome = event; };
+    await handlers.get("prompt-kit.rewrite.watch")!({ jobId }, { paseo, push });
+    return outcome!;
+  };
+}

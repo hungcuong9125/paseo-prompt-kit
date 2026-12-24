@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import contribute from "../../index.server.js";
 import { runRewrite } from "../../server/rewrite-engine/engine.js";
-import { cliStdout, createRewriteHarness, REWRITE_REQUEST, settings } from "../server/harness.js";
+import { cliStdout, createRewriteHarness, REWRITE_REQUEST, servePlugin, settings } from "../server/harness.js";
 
 interface CapturedLog {
   stream: "stdout" | "stderr";
@@ -33,6 +32,8 @@ function loggedText(logs: CapturedLog[]): string {
 
 const MARKER = "PROMPTKIT_LOG_SECRET_MARKER_9f31";
 const PROMPT = `${MARKER} sửa lỗi đăng nhập trong /tmp/app/login.ts`;
+
+const REQUEST = { actionId: "general", agentId: "agent-1", workspaceId: "wks_1", originalPrompt: PROMPT };
 
 describe("default logs carry no prompt or output content", () => {
   let captured: ReturnType<typeof captureConsole>;
@@ -79,7 +80,7 @@ describe("default logs carry no prompt or output content", () => {
   });
 });
 
-describe("the registered rewrite handler", () => {
+describe("the registered rewrite handlers", () => {
   let captured: ReturnType<typeof captureConsole>;
 
   beforeEach(() => {
@@ -91,36 +92,14 @@ describe("the registered rewrite handler", () => {
   });
 
   // Fails if index.server.ts starts logging request or response text.
-  it("serves the rewrite RPC without writing prompt content to the log", async () => {
-    const handlers = new Map<string, (input: never, context: never) => Promise<unknown>>();
-    const server = {
-      registerSettings: () => undefined,
-      handle: (contract: { name: string }, handler: never) => {
-        handlers.set(contract.name, handler);
-      },
-      on: () => () => undefined,
-      before: () => () => undefined,
-    };
+  it("serves a rewrite without writing prompt content to the log", async () => {
     const harness = createRewriteHarness({
       cliResult: { stdout: cliStdout("Sửa lỗi đăng nhập trong /tmp/app/login.ts.") },
     });
-    contribute(server as never, { spawn: harness.spawn });
+    const rewrite = servePlugin(harness.paseo, await settings(), { spawn: harness.spawn });
+    const output = await rewrite(REQUEST);
 
-    const handler = handlers.get("prompt-kit.rewrite");
-    expect(handler).toBeDefined();
-
-    const output = await handler!(
-      {
-        actionId: "general",
-        agentId: "agent-1",
-        workspaceId: "wks_1",
-        originalPrompt: PROMPT,
-        settings: await settings(),
-      } as never,
-      { paseo: harness.paseo } as never,
-    );
-
-    expect((output as { status: string }).status).toBe("ok");
+    expect(output.status).toBe("ok");
     const text = loggedText(captured.logs);
     expect(text).not.toContain(MARKER);
     expect(text).toContain("rewrite success");
@@ -150,20 +129,6 @@ describe("debug log", () => {
     models: [],
   };
 
-  function registerRewrite(dependencies: Parameters<typeof contribute>[1]) {
-    const handlers = new Map<string, (input: never, context: never) => Promise<unknown>>();
-    const server = {
-      registerSettings: () => undefined,
-      handle: (contract: { name: string }, handler: never) => {
-        handlers.set(contract.name, handler);
-      },
-      on: () => () => undefined,
-      before: () => () => undefined,
-    };
-    contribute(server as never, dependencies);
-    return handlers.get("prompt-kit.rewrite")!;
-  }
-
   // A 429 like Groq's OTPM refusal: the debug lines must carry the status and rate-limit headers.
   async function run429(debugLog: boolean) {
     const harness = createRewriteHarness({});
@@ -172,28 +137,19 @@ describe("debug log", () => {
         status: 429,
         headers: { "x-ratelimit-limit-tokens": "8000", "retry-after": "7" },
       })) as unknown as typeof globalThis.fetch;
-    const handler = registerRewrite({ spawn: harness.spawn, fetch, env: { GROQ_API_KEY: KEY } });
-    return handler(
-      {
-        actionId: "general",
-        agentId: "agent-1",
-        workspaceId: "wks_1",
-        originalPrompt: PROMPT,
-        settings: await settings({
-          transport: "api",
-          apiEndpoints: [ENDPOINT],
-          apiEndpointId: "groq",
-          apiModel: "qwen/qwen3.8-27b",
-          debugLog,
-        }),
-      } as never,
-      { paseo: harness.paseo } as never,
-    );
+    const stored = await settings({
+      transport: "api",
+      apiEndpoints: [ENDPOINT],
+      apiEndpointId: "groq",
+      apiModel: "qwen/qwen3.8-27b",
+      debugLog,
+    });
+    return servePlugin(harness.paseo, stored, { spawn: harness.spawn, fetch, env: { GROQ_API_KEY: KEY } })(REQUEST);
   }
 
   it("writes only the outcome line when it is off", async () => {
     const output = await run429(false);
-    expect((output as { status: string }).status).toBe("error");
+    expect(output.status).toBe("error");
     const lines = loggedText(captured.logs).split("\n");
     expect(lines).toHaveLength(1);
     expect(lines[0]).toContain("rewrite failed");
@@ -218,17 +174,7 @@ describe("debug log", () => {
 
   it("traces a CLI run with the system prompt reduced to its length", async () => {
     const harness = createRewriteHarness({ cliResult: { stdout: cliStdout("Sửa lỗi đăng nhập.") } });
-    const handler = registerRewrite({ spawn: harness.spawn });
-    await handler(
-      {
-        actionId: "general",
-        agentId: "agent-1",
-        workspaceId: "wks_1",
-        originalPrompt: PROMPT,
-        settings: await settings({ debugLog: true }),
-      } as never,
-      { paseo: harness.paseo } as never,
-    );
+    await servePlugin(harness.paseo, await settings({ debugLog: true }), { spawn: harness.spawn })(REQUEST);
     const text = loggedText(captured.logs);
     expect(text).toContain("debug cli spawn ");
     expect(text).toMatch(/<system prompt, \d+ chars>/);

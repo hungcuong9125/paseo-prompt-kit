@@ -1,78 +1,59 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
-import type { ActionPack, ActionOverrides } from "./shared/action-registry/schema.js";
-import { actionsListRpc } from "./shared/rpc.js";
-import { createWebComposerAdapter } from "./client/composer-bridge/web.js";
+import { createDraftItem } from "./client/draft/draft-item.js";
+import { createDraftSeats } from "./client/draft/draft-seats.js";
+import { createNewWorkspaceTip } from "./client/draft/new-workspace-tip.js";
 import { PLUGIN_ICON } from "./client/icon.js";
-import { createSettingsReader } from "./client/settings/read-settings.js";
-import { onSettingsSaved } from "./client/settings/settings-saved.js";
-import { registerRewriteCommand } from "./client/commands/rewrite-command.js";
-import { registerAgentPills } from "./client/pills/agent-pills.js";
-import { createRewriteRunner } from "./client/pills/rewrite-runner.js";
-import { createRewriteStatusBus } from "./client/pills/rewrite-status.js";
-import { watchPillTint } from "./client/pills/pill-tint.js";
-import { PromptKitSettingsScreen } from "./client/settings/settings-screen.js";
-import { createRewriteSheet, locateComposerFromProbe } from "./client/sheet/rewrite-sheet.js";
+import { createRewritePills } from "./client/pills/rewrite-pills.js";
+import { isLooking } from "./client/looking.js";
+import { createPresence } from "./client/presence.js";
+import type { PromptKitClient } from "./client/prompt-kit-client.js";
+import { watchChoices } from "./client/rewrite/choices.js";
+import { createEndings } from "./client/rewrite/endings.js";
+import { createHabits } from "./client/rewrite/habits.js";
+import { createMemory } from "./client/rewrite/memory.js";
+import { createRewrites } from "./client/rewrite/rewrites.js";
+import { createSettingsPage } from "./client/settings/settings-page.js";
 
-/**
- * Client contribution: a Composer pill per live agent, the `/rewrite` slash
- * command, and the settings screen. Without a Composer DOM (native mobile) the
- * pill is a popover sheet instead of an in-place rewrite.
- */
 // Declared, not re-exported: the host snapshots the CJS export table eagerly, before a
 // module-scope `var` for a re-exported binding would have been assigned.
 export default function contribute(client: PluginClientContext): () => void {
-  const readSettings = createSettingsReader(client.rpc);
-  const listActions = async (customActions: readonly ActionPack[], actionOverrides: ActionOverrides = {}) => {
-    const output = await client.rpc(actionsListRpc, { customActions: [...customActions], actionOverrides });
-    // Fail closed on a malformed registry instead of registering a pill with an
-    // unknown enabled set.
-    if (!Array.isArray(output.actions)) {
-      throw new Error("prompt-kit.actions.list returned no action list");
-    }
-    return output.actions;
+  const habits = createHabits();
+  const onScreen = createPresence();
+  const watched = createPresence();
+  const endings = createEndings({ isLooking, onScreen, watched });
+  const rewrites = createRewrites(client, {
+    tell: endings.tell,
+    onRewritten: habits.waited,
+  });
+  const choices = watchChoices(client);
+  const memory = createMemory(rewrites, habits);
+  const shared: PromptKitClient = {
+    rewrites,
+    choices,
+    habits,
+    memory,
+    seats: createDraftSeats(rewrites),
+    endings,
+    onScreen,
+    watched,
   };
 
-  const statuses = createRewriteStatusBus();
-  const composerSupported = createWebComposerAdapter().isSupported();
-  const removePills = registerAgentPills(
-    client,
-    (agent, isActive) => {
-      const runner = createRewriteRunner({
-        adapter: createWebComposerAdapter({ agentId: agent.agentId, workspaceId: agent.workspaceId }),
-        rpc: client.rpc,
-        readSettings,
-        agentId: agent.agentId,
-        workspaceId: agent.workspaceId,
-        isActive,
-        onStatus: (status) => statuses.publish(agent, status),
-      });
-      return (actionId) => runner.run(actionId);
-    },
-    {
-      listActions,
-      readSettings,
-      onSettingsSaved,
-      statuses,
-      ...(composerSupported ? {} : { popover: createRewriteSheet(locateComposerFromProbe) }),
-    },
-  );
-
-  const stopTint = composerSupported ? watchPillTint(document) : () => {};
-  const removeCommand = registerRewriteCommand(client, { listActions, readSettings, statuses });
-
-  const removeSettingsScreen = client.addSettingsScreen({
-    id: "prompt-kit",
-    title: "Settings",
-    icon: PLUGIN_ICON,
-    Component: PromptKitSettingsScreen,
-  });
+  const removers = [
+    client.addComposerPillItem({ id: "rewrite", title: "PromptKit", Component: createRewritePills(shared) }),
+    client.addComposerItem({ id: "rewrite", Component: createDraftItem(shared) }),
+    client.addNewWorkspaceItem({ id: "tip", Component: createNewWorkspaceTip(shared) }),
+    client.addSettingsScreen({
+      id: "prompt-kit",
+      title: "Settings",
+      icon: PLUGIN_ICON,
+      Component: createSettingsPage(memory),
+    }),
+  ];
 
   return () => {
-    removePills();
-    removeCommand();
-    stopTint();
-    removeSettingsScreen();
+    for (const remove of removers) remove();
+    choices.close();
+    memory.close();
+    rewrites.close();
   };
 }
-
-export type { PluginClientContext };

@@ -1,6 +1,6 @@
 # Add a prompt option (Action Pack)
 
-An Action is one entry in the PromptKit pill's menu, e.g. "General". Each Action
+An Action is one thing PromptKit can do to a prompt, e.g. "General". Each Action
 is **one JSON file** under `shared/packs/`. Core loads, validates, and runs it through the exact
 same path as the built-in `general` action; you don't touch the engine, validator, RPC, or UI.
 
@@ -25,8 +25,8 @@ Naming rule: `id` matches `^[a-z][a-z0-9-]*$` and **matches the file name**
 | `id` | the action's id, used in settings `actionEnabled` | unique; a duplicate id rejects both packs |
 | `version` | positive integer, display/log only | bump it when the prompt changes |
 | `enabledByDefault` | on by default or not | the user changes this in Settings → Actions |
-| `title` | name in the pill menu and Settings | short, verb-first: "Improve image prompt" |
-| `description` | one sentence under the switch in Settings | |
+| `title` | name in the list behind **Rewrite** and in Settings | short, verb-first: "Improve image prompt" |
+| `description` | one sentence under the title, in that list and in Settings | |
 | `icon` | a Lucide icon name (`Image`, `FileText`, `Search`, `Sparkles`) | a wrong name ⇒ blank icon, no error |
 | `context.mode` | `"prompt-only"` | the only value this build accepts |
 | `output.mode` | `"replace-composer"` | the only value this build accepts |
@@ -114,8 +114,8 @@ npx vitest run tests/integration/rewrite-eval.test.ts -t "<case id>"
 `PASEO_EVAL_RUNS=<n>` repeats each case. Cases on who speaks to whom are in
 `tests/eval/people-cases.ts`.
 
-Open Settings → **Actions**: a new switch appears. Enabling two or more actions turns the pill
-into a menu. Changes to Actions reach the pill when the agent reopens or the plugin reloads.
+Open Settings → **Actions**: a new switch appears. With two or more actions
+enabled, **Rewrite** lists them. A saved change reaches every open app at once.
 
 ## When a pack doesn't show up
 

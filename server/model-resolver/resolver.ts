@@ -1,5 +1,5 @@
 import type { ApiEndpoint } from "../../shared/api-protocol.js";
-import type { RewriteError } from "../../shared/rpc.js";
+import type { DraftModel, RewriteError } from "../../shared/rpc.js";
 import type { PromptKitSettings } from "../../shared/settings.js";
 import type { PaseoApi } from "../paseo-types.js";
 import { resolveFamily, type CliFamily } from "../transports/cli/family.js";
@@ -18,7 +18,7 @@ export type ResolvedTarget =
   | { ok: true; via: "api"; endpoint: ApiEndpoint; model: string; reported: ResolvedModel }
   | { ok: false; error: RewriteError };
 
-/** What the resolver needs to know about the agent whose pill was pressed. */
+/** What the resolver needs to know about the agent, running or still to be created. */
 interface AgentModelSnapshot {
   readonly provider: string;
   readonly model: string | null;
@@ -72,15 +72,15 @@ function unsupported(provider: string): { ok: false; error: RewriteError } {
 }
 
 const AGENT_GONE = "The current agent is no longer available.";
-const NO_AGENT_YET =
-  "This Composer has no agent yet, so there is no current model to use. Choose a dedicated model or Direct API in PromptKit settings, or send the first message and use the PromptKit pill.";
+const NO_MODEL_YET =
+  "This new agent has no model yet. Choose one beside the prompt, or a dedicated model or Direct API in PromptKit settings.";
 
 /** Path 1: the agent's own provider CLI, with the model the Composer shows. */
 function resolveCurrentCli(agent: AgentModelSnapshot, settings: PromptKitSettings): ResolvedTarget {
   const family = resolveFamily(agent.provider, settings.providerCli);
   if (family === null) return unsupported(agent.provider);
   if (agent.model === null || agent.model === "") {
-    return invalidSelection(`The agent has no model selected for provider "${agent.provider}".`);
+    return invalidSelection(`No model is selected for provider "${agent.provider}".`);
   }
   return {
     ok: true,
@@ -158,7 +158,7 @@ function resolveApi(agent: AgentModelSnapshot | null, settings: PromptKitSetting
   if (model === null || model.trim() === "") {
     return invalidSelection(
       viaProviderMapping && agent !== null
-        ? `The agent has no model selected for provider "${agent.provider}".`
+        ? `No model is selected for provider "${agent.provider}".`
         : "No API model is selected in PromptKit settings.",
     );
   }
@@ -177,14 +177,14 @@ function resolveApi(agent: AgentModelSnapshot | null, settings: PromptKitSetting
 
 export async function resolveTarget(
   paseo: PaseoApi,
-  agentId: string | null,
+  { agentId, draftModel }: { agentId: string | null; draftModel?: DraftModel | undefined },
   settings: PromptKitSettings,
 ): Promise<ResolvedTarget> {
-  // Draft Composer: only agent-dependent paths refuse.
   if (agentId === null) {
-    if (settings.transport === "api") return resolveApi(null, settings);
-    if (settings.modelMode !== "dedicated") return invalidSelection(NO_AGENT_YET);
-    return resolveDedicatedCli(paseo, settings, undefined);
+    const draft = draftModel === undefined ? null : { ...draftModel, provider: providerOf(draftModel.provider), cwd: "" };
+    if (settings.transport === "api") return resolveApi(draft, settings);
+    if (settings.modelMode === "dedicated") return resolveDedicatedCli(paseo, settings, undefined);
+    return draft?.model ? resolveCurrentCli(draft, settings) : invalidSelection(NO_MODEL_YET);
   }
 
   const agent = await readAgent(paseo, agentId);

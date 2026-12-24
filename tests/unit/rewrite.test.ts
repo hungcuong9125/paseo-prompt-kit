@@ -168,13 +168,23 @@ describe("runRewrite: current model", () => {
 describe("runRewrite: no agent (draft Composer)", () => {
   const draft = { ...REWRITE_REQUEST, agentId: null };
 
-  it("refuses the current-model path with a message naming the alternatives", async () => {
+  it("runs on the model chosen for the new agent, without reading any agent", async () => {
+    const harness = createRewriteHarness({});
+    const draftModel = { provider: "claude", model: "claude-haiku-4-5", thinkingOptionId: null };
+    const output = await runRewrite(harness.paseo, { ...draft, draftModel }, { settings: await settings(), spawn: harness.spawn });
+    expect(output).toMatchObject({ status: "ok", model: draftModel });
+    expect(harness.spawned[0]?.command).toBe("claude");
+    expect(harness.spawned[0]?.args).toContain("claude-haiku-4-5");
+    expect(harness.mainAgentCalls).toEqual([]);
+  });
+
+  it("refuses the current-model path until a model is chosen, naming the alternatives", async () => {
     const harness = createRewriteHarness({});
     const output = await runRewrite(harness.paseo, draft, { settings: await settings(), spawn: harness.spawn });
     expect(output.status).toBe("error");
     if (output.status !== "error") throw new Error("expected error");
     expect(output.error.code).toBe("invalid_selection");
-    expect(output.error.message).toContain("no agent yet");
+    expect(output.error.message).toContain("Choose one beside the prompt, or a dedicated model or Direct API");
     expect(harness.spawned).toEqual([]);
     expect(harness.mainAgentCalls).toEqual([]);
   });
@@ -196,7 +206,7 @@ describe("runRewrite: no agent (draft Composer)", () => {
     expect(harness.mainAgentCalls).toEqual([]);
   });
 
-  it("ignores provider mappings on the API path and needs the dedicated endpoint", async () => {
+  it("needs the dedicated endpoint on the API path while no model is chosen", async () => {
     const harness = createRewriteHarness({});
     const output = await runRewrite(harness.paseo, draft, {
       settings: await settings({
@@ -223,10 +233,11 @@ describe("runRewrite: no agent (draft Composer)", () => {
 
 describe("runRewrite: output language", () => {
   it("refuses an output language id that is not loaded and runs nothing", async () => {
-    const { createRewriteHandler } = await import("../../server/rewrite-engine/handler.js");
+    const { createActionRunner } = await import("../../server/rewrite-engine/run-action.js");
     const harness = createRewriteHarness({});
-    const handler = createRewriteHandler({ spawn: harness.spawn });
+    const handler = createActionRunner({ spawn: harness.spawn });
     const output = await handler(
+      harness.paseo,
       {
         actionId: "general",
         agentId: "agent-1",
@@ -234,7 +245,6 @@ describe("runRewrite: output language", () => {
         originalPrompt: "fix it",
         settings: await settings({ outputLanguage: "not-loaded" }),
       },
-      { paseo: harness.paseo } as never,
     );
     expect(output.status).toBe("error");
     if (output.status !== "error") throw new Error("expected error");
@@ -243,15 +253,16 @@ describe("runRewrite: output language", () => {
   });
 
   it("sends the loaded language's instruction inside the task the CLI receives", async () => {
-    const { createRewriteHandler } = await import("../../server/rewrite-engine/handler.js");
+    const { createActionRunner } = await import("../../server/rewrite-engine/run-action.js");
     const { listLanguages } = await import("../../shared/language-registry/registry.js");
     const language = listLanguages()[0]!;
     // claude delivers the prompt over stdin, so the assembled task is observable.
     const harness = createRewriteHarness({
       agent: { provider: "claude", runtimeInfo: { provider: "claude" } },
     });
-    const handler = createRewriteHandler({ spawn: harness.spawn });
+    const handler = createActionRunner({ spawn: harness.spawn });
     const output = await handler(
+      harness.paseo,
       {
         actionId: "general",
         agentId: "agent-1",
@@ -259,7 +270,6 @@ describe("runRewrite: output language", () => {
         originalPrompt: "fix it",
         settings: await settings({ outputLanguage: language.id }),
       },
-      { paseo: harness.paseo } as never,
     );
     expect(output.status).toBe("ok");
     const stdin = harness.spawned[0]?.stdin ?? "";
@@ -269,14 +279,15 @@ describe("runRewrite: output language", () => {
 
   // Fails if the handler sends the pack's rules without Core's rewrite contract.
   it("gives the CLI the contract and the pack's rules as its system prompt", async () => {
-    const { createRewriteHandler } = await import("../../server/rewrite-engine/handler.js");
+    const { createActionRunner } = await import("../../server/rewrite-engine/run-action.js");
     const { resolveAction } = await import("../../shared/action-registry/registry.js");
     const { buildSystemPrompt } = await import("../../shared/action-registry/rewrite-contract.js");
     const harness = createRewriteHarness({
       agent: { provider: "claude", runtimeInfo: { provider: "claude" } },
     });
-    const handler = createRewriteHandler({ spawn: harness.spawn });
+    const handler = createActionRunner({ spawn: harness.spawn });
     await handler(
+      harness.paseo,
       {
         actionId: "general",
         agentId: "agent-1",
@@ -284,21 +295,21 @@ describe("runRewrite: output language", () => {
         originalPrompt: "fix it",
         settings: await settings({}),
       },
-      { paseo: harness.paseo } as never,
     );
     expect(harness.spawned[0]?.args).toContain(buildSystemPrompt(resolveAction("general")!));
   });
 
   // Fails if a custom action from settings cannot be resolved by the daemon.
   it("runs a custom action carried in the settings snapshot", async () => {
-    const { createRewriteHandler } = await import("../../server/rewrite-engine/handler.js");
+    const { createActionRunner } = await import("../../server/rewrite-engine/run-action.js");
     const { ACTION_SAMPLES } = await import("../../client/settings/action-samples.js");
     const custom = { ...ACTION_SAMPLES.find((entry) => entry.key === "plan-first")!.pack, system: "Action: CUSTOM-MARKER." };
     const harness = createRewriteHarness({
       agent: { provider: "claude", runtimeInfo: { provider: "claude" } },
     });
-    const handler = createRewriteHandler({ spawn: harness.spawn });
+    const handler = createActionRunner({ spawn: harness.spawn });
     const output = await handler(
+      harness.paseo,
       {
         actionId: custom.id,
         agentId: "agent-1",
@@ -306,7 +317,6 @@ describe("runRewrite: output language", () => {
         originalPrompt: "fix it",
         settings: await settings({ customActions: [custom] }),
       },
-      { paseo: harness.paseo } as never,
     );
     expect(output.status).toBe("ok");
     expect(harness.spawned[0]?.args.some((arg) => arg.endsWith("Action: CUSTOM-MARKER."))).toBe(true);

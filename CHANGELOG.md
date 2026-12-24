@@ -1,6 +1,54 @@
 # Changelog
 
+## 0.9.0 - 2026-12-24
+
+This version rewrites in place on phone, desktop and web through Paseo's own Composer. It needs
+**Paseo 0.21.2 or later**, on the daemon and in every app.
+
+### Added
+
+- **Rewrite in place on the phone too**, with **Stop**, **Undo** and **Redo**. The rewrite lands in
+  the Composer; edits you make to either version are kept.
+- **Rewrite the first prompt** of a new agent tab or a new workspace, before there is an agent.
+  The rewrite is offered only at the prompt it was made from.
+- **Read** shows a long rewrite and its original at reading size, one tab each. **Last rewrite**
+  keeps both within reach after you send to a running agent, until you write the next prompt. The
+  bin there deletes both, and the pill goes away; the text in the Composer stays.
+- **Write on after a rewrite and rewrite it all.** **Rewrite** comes back as soon as you change the
+  text, and takes everything in the Composer. **Undo** gives back the text from before the press.
+- **A rewrite outlives the screen it was started on.** Open another agent, lose the connection or
+  close the app: the daemon finishes it, and Paseo picks it up when it is back.
+- **You are told once when a rewrite ends**: by a message if another screen of Paseo is open, by a
+  notification if Paseo is closed, in the background or behind another window. The notification
+  shows the agent's title; PromptKit adds nothing of your prompt to it.
+- **On this device**, at the end of PromptKit's settings: the last 20 prompts with their rewrites
+  are kept on the device for a week, so Undo works after the app was closed. **Clear** removes
+  them at once.
+
+### Changed
+
+- With several actions enabled, **Rewrite** asks which one and marks the one used last.
+- Text you type while a rewrite runs is never overwritten: the rewrite waits behind
+  **Rewrite ready**.
+- When a rewrite fails or its answer is refused, a message says why at once, and **Try again**
+  stands beside the Composer.
+- A saved settings change reaches every open Paseo app at once.
+
+### Removed
+
+- The `/rewrite` command: write the prompt and press **Rewrite**, or **Rewrite prompt** where
+  there is no agent yet.
+- The phone sheet with its own **Send**: the rewrite now lands in the Composer itself.
+
+### Known limits
+
+- On a phone, a picture opened full screen, a full-screen diagram, the list of hosts and some menus
+  cover Paseo's messages. If a rewrite ends while one of them is open, the message can be gone
+  before you close it, and no notification follows. The rewrite is not lost: the buttons at the
+  Composer you started it from show it.
+
 ## 0.8.2 - 2026-12-23
+
 
 ### Fixed
 

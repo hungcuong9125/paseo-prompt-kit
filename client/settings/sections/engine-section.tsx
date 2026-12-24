@@ -30,7 +30,7 @@ const TRANSPORT_HINT = {
 } as const;
 
 const MODEL_HINT = {
-  current: "The model the Composer shows for the agent whose pill you press. Nothing else to choose.",
+  current: "The model the Composer shows, also for an agent you are about to start. Nothing else to choose.",
   dedicated: "A fixed provider and model, whatever the agent itself runs. Pick them below.",
 } as const;
 

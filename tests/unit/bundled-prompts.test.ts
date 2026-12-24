@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { enabledActions } from "../../client/actions/enabled.js";
 import { ACTION_SAMPLES } from "../../client/settings/action-samples.js";
 import { freeActionId } from "../../client/settings/custom-actions.js";
-import { createRewriteHandler } from "../../server/rewrite-engine/handler.js";
+import { createActionRunner } from "../../server/rewrite-engine/run-action.js";
+import { enabledActions } from "../../shared/action-registry/enabled.js";
 import { actionRegistry, listActions, summarizeActions } from "../../shared/action-registry/registry.js";
 import { REWRITE_CONTRACT } from "../../shared/action-registry/rewrite-contract.js";
 import { resolveLanguage } from "../../shared/language-registry/registry.js";
@@ -14,13 +14,14 @@ const OFF_BY_DEFAULT = ["review-work", "qa-check", "hand-over", "short-direct"];
 /** What the model is sent for one rewrite, read from the request body. */
 async function sentMessages(patch: Parameters<typeof settings>[0], draft: string, actionId = "general") {
   let body = "";
-  const output = await createRewriteHandler({
+  const output = await createActionRunner({
     env: { KEY: "k" },
     fetch: (async (_url: unknown, init?: RequestInit) => {
       body = String(init?.body);
       return Response.json({ choices: [{ message: { content: draft }, finish_reason: "stop" }] });
     }) as typeof globalThis.fetch,
   })(
+    createRewriteHarness({}).paseo,
     {
       actionId,
       agentId: null,
@@ -36,7 +37,6 @@ async function sentMessages(patch: Parameters<typeof settings>[0], draft: string
         ...patch,
       }),
     },
-    { paseo: createRewriteHarness({}).paseo } as never,
   );
   const messages = body === "" ? [] : (JSON.parse(body) as { messages: { role: string; content: string }[] }).messages;
   return { output, system: messages.find((m) => m.role === "system")?.content, task: messages.find((m) => m.role === "user")?.content };

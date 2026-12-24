@@ -21,7 +21,7 @@ General rules (from `AGENTS.md`):
 
 Full guide: `docs/guides/action-packs.md`.
 
-**Result:** a new entry in the pill menu, running through the same path as `general`, **no
+**Result:** one more choice behind **Rewrite**, running through the same path as `general`, **no
 TypeScript edits**. A personal action needs no file at all: Settings → Prompts → Add prompt
 stores the same JSON in settings.
 
@@ -46,8 +46,8 @@ stores the same JSON in settings.
      shows up in `listRejectedPacks()`.
    - `paseo plugin reload prompt-kit` then `paseo plugin logs prompt-kit`: no
      `action packs rejected` line.
-   - Open Settings → the **Actions** section has a new switch; enabling two or more actions
-     turns the pill into a menu.
+   - Open Settings → the **Actions** section has a new switch; with two or more actions
+     enabled, **Rewrite** asks which one to use.
 
 Constraints: `system`/`task` ≤ 50,000 characters, `schemaVersion` = 1, `context.mode` =
 `prompt-only`, `output.mode` = `replace-composer`. An unknown field ⇒ the pack is rejected
@@ -112,8 +112,8 @@ path) a line in the status bar.
 
 1. `shared/settings.ts`: add the field with a `.default(...)` so `{}` still parses. Don't
    change `version`.
-2. If the field decides whether rewrite can run: update `client/settings/selection.ts` (shared
-   with `rewrite-runner`) and `server/model-resolver/resolver.ts` — both sides must reject for
+2. If the field decides whether rewrite can run: update `client/settings/selection.ts` (what
+   the status bar says) and `server/model-resolver/resolver.ts` — both sides must reject for
    the same reason.
 3. UI:
    - A field that belongs to an existing section → add a row to that section.

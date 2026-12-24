@@ -3,8 +3,8 @@ import { loadActionRegistry } from "../../shared/action-registry/loader.js";
 import { actionPackSchema, ACTION_ID_PATTERN, MAX_INSTRUCTION_CHARS } from "../../shared/action-registry/schema.js";
 import { buildTaskPrompt, escapeWrapperDelimiters } from "../../shared/action-registry/wrapper.js";
 import { listActions, listRejectedPacks, resolveAction } from "../../shared/action-registry/registry.js";
-import { enabledActions } from "../../client/actions/enabled.js";
-import { createRewriteHandler } from "../../server/rewrite-engine/handler.js";
+import { enabledActions } from "../../shared/action-registry/enabled.js";
+import { createActionRunner } from "../../server/rewrite-engine/run-action.js";
 import { settings } from "../server/harness.js";
 
 const validPack = {
@@ -154,7 +154,7 @@ describe("core-owned wrapper", () => {
 
 describe("enabled set E drives the pill shape", () => {
   it("refuses a disabled action whose id names an inherited object property", async () => {
-    const output = await createRewriteHandler()({
+    const output = await createActionRunner()({} as never, {
       actionId: "constructor",
       agentId: null,
       workspaceId: "workspace",
@@ -162,7 +162,7 @@ describe("enabled set E drives the pill shape", () => {
       settings: await settings({
         customActions: [{ ...validPack, id: "constructor", enabledByDefault: false }],
       }),
-    }, {} as never);
+    });
     expect(output).toEqual({
       status: "error",
       error: { code: "unknown_action", message: "This action is disabled in PromptKit settings." },

@@ -32,7 +32,7 @@ vi.mock("@getpaseo/plugin/client", () => ({
 
 import { PromptKitSettingsScreen } from "../../client/settings/settings-screen.js";
 import { ACTION_SAMPLES } from "../../client/settings/action-samples.js";
-import { MAX_ENABLED_ACTIONS } from "../../client/actions/enabled.js";
+import { MAX_ENABLED_ACTIONS } from "../../shared/action-registry/enabled.js";
 import { listActions, summarizeActions } from "../../shared/action-registry/registry.js";
 import type { ActionPack, ActionOverrides } from "../../shared/action-registry/schema.js";
 import type { PluginSurfaceProps } from "@getpaseo/plugin/client";
@@ -126,13 +126,13 @@ let root: Root | null = null;
 let container: HTMLDivElement | null = null;
 
 /** `live` answers the action list from the real registry, so custom actions show up. */
-async function render(live = false): Promise<HTMLDivElement> {
+async function render(live = false, answer: object = actionCatalog): Promise<HTMLDivElement> {
   if (live) {
     holder.listActions.mockImplementation(async (input: { customActions: ActionPack[]; actionOverrides: ActionOverrides }) =>
       summarizeActions(input.customActions, input.actionOverrides),
     );
   } else {
-    holder.listActions.mockResolvedValue(actionCatalog);
+    holder.listActions.mockResolvedValue(answer);
   }
   holder.listProviders.mockResolvedValue(catalog);
   container = document.createElement("div");
@@ -247,7 +247,7 @@ describe("status bar", () => {
   it("explains that a disabled-everything document hides the pill", async () => {
     holder.state = readyState({ actionEnabled: { general: false } });
     const view = await render();
-    expect(statusText(view)).toContain("no PromptKit pill");
+    expect(statusText(view)).toContain("no Rewrite pill");
   });
 
   it("refuses the API transport until an endpoint is chosen or a provider is mapped", async () => {
@@ -933,6 +933,30 @@ describe("custom actions", () => {
     const view = await render();
     expect(view.querySelector('input[data-label="General"]')).toBeNull();
     expect(view.textContent).toContain("Always on · ");
+  });
+
+  // Fails if the way to one's own prompts is given under a name no section has.
+  it("points to the section where prompts are added, also when none is loaded", async () => {
+    holder.state = readyState({});
+    const pointedTo = (view: HTMLDivElement, said: string | null | undefined) => {
+      const name = /under ([A-Z].*?)(?: below)?\.$/.exec(said ?? "")?.[1];
+      return view.querySelector(`section[data-title="${name}"] [data-row="Add prompt"]`);
+    };
+    const view = await render(true);
+    const actions = () => view.querySelector('section[data-title="Actions"]')!;
+    expect(pointedTo(view, actions().getAttribute("data-info"))).not.toBeNull();
+
+    await act(async () => root!.unmount());
+    const empty = await render(false, { actions: [], rejected: [] });
+    expect(pointedTo(empty, empty.querySelector('[data-row="No action pack is loaded"] [data-hint]')?.textContent)).not.toBeNull();
+  });
+
+  // Fails if Save is held back by an open editor without saying which one.
+  it("says that a prompt is still being edited when that holds Save back", async () => {
+    holder.state = readyState({});
+    const view = await render(true);
+    await pressAction(view, "Add prompt");
+    expect(view.textContent).toContain("Apply or cancel the prompt you are editing before saving.");
   });
 
   function editor(view: HTMLDivElement): HTMLTextAreaElement {

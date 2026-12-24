@@ -1,16 +1,15 @@
 /** What each picture shows: the plugin's own screen, mounted with invented data, its real buttons pressed. */
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import type { PluginButtonContentProps, PluginSurfaceProps } from "@getpaseo/plugin/client";
+import type { PluginComposerPillItemProps, PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { ENDPOINT_PRESETS, endpointFromPreset } from "../../client/settings/api-endpoints.js";
-import { PromptKitSettingsScreen } from "../../client/settings/settings-screen.js";
-import { createRewriteSheet, type ComposerLocator } from "../../client/sheet/rewrite-sheet.js";
+import contribute from "../../index.client.js";
 import { resolveAnswerLanguage } from "../../server/rewrite-engine/answer-language.js";
 import { validateRewriteOutput } from "../../server/rewrite-engine/output-validator.js";
+import { enabledActions } from "../../shared/action-registry/enabled.js";
 import { summarizeActions } from "../../shared/action-registry/registry.js";
-import type { RewriteInput } from "../../shared/rpc.js";
-import { promptKitSettingsSchema, type PromptKitSettings } from "../../shared/settings.js";
-import { daemon, theme } from "./host.js";
+import { TIMEOUT_MS, promptKitSettingsSchema, type PromptKitSettings } from "../../shared/settings.js";
+import { client, daemon, parts, theme, useComposers } from "./host.js";
 
 const DRAFT =
   "heading out for the afternoon so this one is yours. the export in src/billing/export.ts still drops the last row, find out why and fix it but dont change the column order. sam is still running the import tests, have him send the results to you not me. ill look at it when im back at 5";
@@ -33,37 +32,50 @@ daemon.answer = (name, input) => {
       return { providers: [] };
     case "prompt-kit.api.test":
       return { status: "ok", models: MODELS };
-    case "prompt-kit.rewrite": {
-      const { originalPrompt } = input as RewriteInput;
-      const answerLanguage = resolveAnswerLanguage(null, originalPrompt)?.id ?? null;
-      const checked = validateRewriteOutput({ originalPrompt, output: ANSWER, answerLanguage });
-      return checked.ok ? { status: "ok", rewrittenPrompt: checked.text } : { status: "error", error: checked.error };
+    case "prompt-kit.actions.enabled": {
+      const settings = daemon.settings as PromptKitSettings;
+      const { actions } = summarizeActions(settings.customActions, settings.actionOverrides);
+      return { status: "ready", needsModel: false, actions: enabledActions(actions, settings) };
     }
+    case "prompt-kit.rewrite.start":
+      return { limitMs: TIMEOUT_MS.runCapMs };
+    case "prompt-kit.rewrite.watch": {
+      const answerLanguage = resolveAnswerLanguage(null, DRAFT)?.id ?? null;
+      const checked = validateRewriteOutput({ originalPrompt: DRAFT, output: ANSWER, answerLanguage });
+      return checked.ok
+        ? { status: "ok", rewrittenPrompt: checked.text, durationMs: 4_000 }
+        : { status: "error", error: checked.error };
+    }
+    case "prompt-kit.rewrite.seen":
+      return {};
     default:
       throw new Error(`no answer for ${name}`);
   }
 };
 
-const Settings = () => (
-  <div style={{ width: 756, padding: "24px 34px" }}>
-    <PromptKitSettingsScreen {...({ theme, layout: { compact: false, platform: "web" } } as unknown as PluginSurfaceProps)} />
-  </div>
-);
+const HOST = { id: "h", label: "Example" };
 
-const composerHoldsDraft = (() => ({
-  ok: true,
-  handle: { getText: () => DRAFT, replaceText: () => {}, focus: () => {} },
-})) as unknown as ComposerLocator;
-const RewriteSheet = createRewriteSheet(composerHoldsDraft);
+function Settings() {
+  const Page = parts.get("settings") as ComponentType<PluginSurfaceProps>;
+  return (
+    <div style={{ width: 756, padding: "24px 34px" }}>
+      <Page theme={theme} host={HOST} layout={{ compact: false, platform: "web" }} />
+    </div>
+  );
+}
 
-function Sheet({ caption, agentId }: { caption: string; agentId: string }) {
-  const props = { theme, layout: { compact: true, platform: "ios" }, context: "agent", workspaceId: "w", agentId, close: () => {} };
+/** A running agent's Composer on a phone, with what the plugin puts above it. */
+function Composer({ caption, agentId }: { caption: string; agentId: string }) {
+  const Pills = parts.get("pills") as ComponentType<PluginComposerPillItemProps>;
+  const props = { theme, host: HOST, layout: { compact: true, platform: "ios" }, workspaceId: "w", agentId };
   return (
     <div id={agentId} style={{ width: 390 }}>
       <div style={{ color: theme.colors.foregroundMuted, fontSize: 13, margin: "0 0 10px 4px" }}>{caption}</div>
-      <div style={{ padding: "8px 16px 16px", border: `1px solid ${theme.colors.border}`, borderRadius: 16, background: theme.colors.surface0 }}>
-        <div style={{ fontWeight: 500, lineHeight: "22px", padding: "4px 0 28px" }}>PromptKit</div>
-        <RewriteSheet {...(props as unknown as PluginButtonContentProps)} />
+      <div style={{ display: "flex", gap: 4, marginBottom: 8 }}>
+        <Pills {...(props as unknown as PluginComposerPillItemProps)} />
+      </div>
+      <div style={{ padding: "14px 16px", border: `1px solid ${theme.colors.border}`, borderRadius: 24, background: theme.colors.surface1, fontSize: 15, lineHeight: 1.4 }}>
+        {useComposers({ agentId })[0]?.prompt}
       </div>
     </div>
   );
@@ -92,26 +104,24 @@ interface Shot {
 }
 
 const gemini = { ...endpointFromPreset(ENDPOINT_PRESETS.find((preset) => preset.id === "gemini")!), models: MODELS };
-const TWO_PROMPTS = { actionEnabled: { "short-direct": true } };
 
 const SHOTS: Readonly<Record<string, Shot>> = {
-  "0.8.0/prompt-switches": {
+  "prompt-switches": {
     view: <Settings />,
     act: () => press('[role="switch"][aria-label="Review"]'),
     from: '[data-testid="prompt-kit-status"]',
     to: '[data-section="Actions"]',
   },
-  "0.8.0/english-before-after": {
-    values: TWO_PROMPTS,
+  "english-before-after": {
     view: (
       <div style={{ display: "flex", gap: 24, padding: 20 }}>
-        <Sheet caption="Before: the draft" agentId="before" />
-        <Sheet caption="After pressing General" agentId="after" />
+        <Composer caption="Before: the draft" agentId="before" />
+        <Composer caption="After pressing Rewrite" agentId="after" />
       </div>
     ),
-    act: () => press('#after [data-testid="prompt-kit-sheet-action-general"]'),
+    act: () => press('#after [data-pill="Rewrite"]'),
   },
-  "0.8.2/reset-edited-general": {
+  "reset-edited-general": {
     values: { actionOverrides: { general: OWN_GENERAL } },
     view: <Settings />,
     act: () => press('[aria-label="Edit General"]'),
@@ -119,7 +129,7 @@ const SHOTS: Readonly<Record<string, Shot>> = {
     to: '[data-testid="prompt-kit-default-system"]',
     goesOn: true,
   },
-  "0.8.2/reset-to-default": {
+  "reset-to-default": {
     values: { actionOverrides: { general: OWN_GENERAL } },
     view: <Settings />,
     act: () => press('[aria-label="Edit General"]'),
@@ -156,6 +166,8 @@ async function show(name: string) {
   const shot = SHOTS[name];
   if (shot === undefined) throw new Error(`no picture named ${name}`);
   daemon.settings = promptKitSettingsSchema.parse(shot.values ?? {});
+  for (const agentId of ["before", "after"]) client.composers({ agentId })[0]?.setPrompt(DRAFT);
+  contribute(client);
   createRoot(document.getElementById("root")!).render(shot.view);
   await settle();
   await shot.act?.();

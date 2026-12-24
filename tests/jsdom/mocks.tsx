@@ -1,4 +1,4 @@
-import { createElement, type ReactNode } from "react";
+import { createElement, useState, type ReactNode } from "react";
 
 /**
  * Resolves the React Native style shorthands the host's primitives accept.
@@ -24,7 +24,10 @@ function toWebStyle(style: unknown): Record<string, unknown> | undefined {
 
 /** React Native props that have no DOM meaning; dropping them avoids unknown-prop noise. */
 function domProps(props: Record<string, unknown>): Record<string, unknown> {
-  const { testID, accessibilityRole, accessibilityLabel, style, ...rest } = props;
+  const {
+    testID, accessibilityRole, accessibilityLabel, accessibilityHint, accessibilityState,
+    selectable, style, ...rest
+  } = props;
   return {
     ...rest,
     ...(testID === undefined ? {} : { "data-testid": testID }),
@@ -39,7 +42,10 @@ function domProps(props: Record<string, unknown>): Record<string, unknown> {
  * modules. Vitest cannot parse React Native's Flow-typed entry, so the DOM
  * renderings below stand in for the host's primitives.
  */
+export const appState = { currentState: "active" };
+
 export const reactNativeMock = {
+  AppState: appState,
   Text: ({ children, ...props }: { children?: ReactNode } & Record<string, unknown>) =>
     createElement("span", domProps(props), children),
   View: ({ children, ...props }: { children?: ReactNode } & Record<string, unknown>) =>
@@ -51,6 +57,7 @@ export const reactNativeMock = {
     ...props
   }: { children?: ReactNode; onPress?: () => void; disabled?: boolean } & Record<string, unknown>) =>
     createElement("button", { ...domProps(props), onClick: onPress, disabled }, children),
+  ActivityIndicator: () => createElement("i", { "data-spinner": "" }),
   StyleSheet: { create: (styles: unknown) => styles, flatten: (style: unknown) => style },
 };
 
@@ -70,16 +77,91 @@ function row(
   );
 }
 
+export const toastCalls: { kind: "show" | "error"; message: string }[] = [];
+const toast = {
+  show: (message: string) => void toastCalls.push({ kind: "show", message }),
+  error: (message: string) => void toastCalls.push({ kind: "error", message }),
+};
+
+/** Paseo's pill: disabled while a returned promise is pending, and its rejection becomes a toast. */
+function ComposerPill({
+  icon: PillIcon,
+  label,
+  title,
+  disabled = false,
+  onPress,
+}: {
+  icon: unknown;
+  label: string;
+  title?: string;
+  disabled?: boolean;
+  onPress(): void | Promise<void>;
+}) {
+  const [pending, setPending] = useState(false);
+  const press = () => {
+    try {
+      const result = onPress();
+      if (!result) return;
+      setPending(true);
+      void result
+        .catch((error: Error) => toast.error(error.message))
+        .finally(() => setPending(false));
+    } catch (error) {
+      toast.error((error as Error).message);
+    }
+  };
+  return createElement(
+    "button",
+    { "data-pill": "", title: title ?? label, disabled: disabled || pending, onClick: press },
+    typeof PillIcon === "function"
+      ? createElement(PillIcon as (props: { size: number; color: string }) => ReactNode, { size: 14, color: "#999" })
+      : createElement("i", { "data-icon": PillIcon }),
+    createElement("span", null, label),
+  );
+}
+
+/** Paseo's second sheet on a phone, its dialog on a desktop. */
+function Modal({
+  open,
+  onOpenChange,
+  children,
+}: {
+  open: boolean;
+  onOpenChange(open: boolean): void;
+  children: ReactNode;
+}) {
+  if (!open) return null;
+  const closing = createElement("button", { onClick: () => onOpenChange(false) }, "Close sheet");
+  return createElement("div", { "data-sheet": "" }, closing, children);
+}
+Modal.Content = ({ children }: { children: ReactNode }) => createElement("div", null, children);
+
+/** Paseo's icon button in a desktop Composer; a rejected press becomes a toast. */
+function Action({ title, disabled, onPress }: { title: string; disabled?: boolean; onPress(): Promise<void> }) {
+  const press = () => void Promise.resolve(onPress()).catch((error: Error) => toast.error(error.message));
+  return createElement("button", { title, disabled, onClick: press });
+}
+
 export const pluginUiMock = {
+  ComposerPill,
+  Modal,
+  Action,
+  Markdown: ({ children }: { children: string }) => createElement("article", null, children),
+  ScrollView: ({ children }: { children?: ReactNode }) => createElement("div", null, children),
+  useToast: () => toast,
+  Icon: ({ name, color }: { name: string; color?: string }) =>
+    createElement("i", { "data-icon": name, style: { color } }),
   SettingsSection: ({
     title,
+    info,
     trailing,
     children,
   }: {
     title: string;
+    info?: string;
     trailing?: ReactNode;
     children?: ReactNode;
-  }) => createElement("section", { "data-title": title }, trailing ?? null, children),
+  }) => createElement("section", { "data-title": title, "data-info": info }, trailing ?? null, children),
   SettingsCard: ({ children }: { children?: ReactNode }) =>
     createElement("div", { "data-card": "" }, children),
   SettingsRow: ({
@@ -203,8 +285,7 @@ export const pluginUiMock = {
     ),
 };
 
-/** `@getpaseo/plugin/client/react-native`: a DOM textarea and a recording toast. */
-export const toastCalls: { kind: "show" | "error"; message: string }[] = [];
+/** `@getpaseo/plugin/client/react-native`: a DOM textarea. */
 export const pluginReactNativeMock = {
   TextInput: ({
     value,
@@ -234,8 +315,4 @@ export const pluginReactNativeMock = {
         }
       },
     }),
-  useToast: () => ({
-    show: (message: string) => toastCalls.push({ kind: "show", message }),
-    error: (message: string) => toastCalls.push({ kind: "error", message }),
-  }),
 };
