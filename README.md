@@ -2,9 +2,9 @@
 
 Write your prompt the way it comes out. PromptKit rewrites it into a clear message before you send it to your agent in [Paseo](https://github.com/getpaseo/paseo).
 
-![A rough prompt is typed to an agent. Pressing Rewrite above the Composer replaces it with a clear one; Undo brings the rough text back, Redo the rewrite, and Send sends it. Then the first prompt of a new agent is rewritten with the PromptKit icon beside the model](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/promptkit-rewrite-in-place.gif)
+![A rough prompt is typed to an agent. Pressing Rewrite above the Composer turns the button green, with a light passing over it, until a clear prompt replaces the rough one; Undo brings the rough text back, Redo the rewrite, and Send sends it. Then the first prompt of a new agent is rewritten with the PromptKit icon beside the model](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/promptkit-rewrite-highlighted.gif)
 
-*[Watch it as a video](https://github.com/hungcuong9125/paseo-prompt-kit/blob/main/docs/images/promptkit-rewrite-in-place.mp4). It shows desktop and web; on a phone, [a new agent's first prompt](#first-use) is rewritten from the model button. The video and pictures here are drawn from the plugin's own code outside the Paseo app, so the frame around them looks a little different in the app.*
+*[Watch it as a video](https://github.com/hungcuong9125/paseo-prompt-kit/blob/main/docs/images/promptkit-rewrite-highlighted.mp4). It shows desktop and web; on a phone, [a new agent's first prompt](#first-use) is rewritten from the model button. The video and pictures here are drawn from the plugin's own code outside the Paseo app, so the frame around them looks a little different in the app.*
 
 - **Still your message.** It stays in your own voice and your language. A question stays a question, and who does what stays the same.
 - **Your details are checked.** PromptKit looks for the file names, paths, URLs, commands, code and model names it recognizes in your draft. If the rewrite lost or changed one, it is refused and your draft stays.

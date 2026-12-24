@@ -19,7 +19,7 @@ after a version holds the pictures of that version's changelog and is not drawn 
 
 The video at the top of the README is filmed the same way: after a change to the pills or to the icon beside the
 model, run `node docs/pictures/film.mjs <path to Chromium>`. It takes about a minute, needs `ffmpeg`, and writes
-`docs/images/promptkit-rewrite-in-place.mp4` and `.gif`. What happens and when is in `docs/pictures/promo.tsx`: its
+`docs/images/promptkit-rewrite-highlighted.mp4` and `.gif`. What happens and when is in `docs/pictures/promo.tsx`: its
 pointer really presses the plugin's controls, and filming stops with an error if it misses one or if PromptKit
 would refuse the rewrite. The look is in `docs/pictures/promo-stage.tsx`.
 GitHub caches pictures by name, so give a new version of the video a new name in `film.mjs` and in the README.

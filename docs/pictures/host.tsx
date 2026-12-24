@@ -38,13 +38,16 @@ interface NativeProps {
   style?: Record<string, unknown>;
   testID?: string;
   accessibilityLabel?: string;
-  ref?: Ref<never>;
+  "aria-hidden"?: boolean;
+  pointerEvents?: "none";
+  onLayout?(event: { nativeEvent: { layout: { width: number } } }): void;
+  ref?: Ref<HTMLDivElement>;
 }
 
 /** The style shorthands React Native has and CSS lacks. */
 function css({ paddingHorizontal: x, paddingVertical: y, marginHorizontal: m, lineHeight, textAlignVertical: _, flex, transform, ...rest }: Record<string, unknown> = {}): CSSProperties {
   return {
-    ...(transform === undefined ? {} : { transform: (transform as object[]).flatMap(Object.entries).map(([name, value]) => `${name}(${value})`).join(" ") }),
+    ...(transform === undefined ? {} : { transform: (transform as object[]).flatMap(Object.entries).map(([name, value]) => `${name}(${value}${name === "translateX" ? "px" : ""})`).join(" ") }),
     ...(m === undefined ? {} : { marginLeft: m, marginRight: m }),
     ...(lineHeight === undefined ? {} : { lineHeight: `${String(lineHeight)}px` }),
     ...(x === undefined ? {} : { paddingLeft: x, paddingRight: x }),
@@ -55,12 +58,20 @@ function css({ paddingHorizontal: x, paddingVertical: y, marginHorizontal: m, li
   } as CSSProperties;
 }
 
-export const View = ({ children, style, testID, ref }: NativeProps) => (
-  <div className="view" style={css(style)} data-testid={testID} ref={ref}>{children}</div>
-);
+export const View = ({ children, style, testID, pointerEvents, onLayout, ref, "aria-hidden": hidden }: NativeProps) => {
+  const measure = (node: HTMLDivElement | null) => {
+    if (node !== null) onLayout?.({ nativeEvent: { layout: { width: node.offsetWidth } } });
+  };
+  return (
+    <div className="view" style={{ ...css(style), pointerEvents }} data-testid={testID} aria-hidden={hidden} ref={onLayout === undefined ? ref : measure}>
+      {children}
+    </div>
+  );
+};
 
-export const Text = ({ children, style, testID }: NativeProps) => (
-  <span className="text" style={css(style)} data-testid={testID}>{children}</span>
+const ONE_LINE = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
+export const Text = ({ children, style, testID, numberOfLines }: NativeProps & { numberOfLines?: 1 }) => (
+  <span className="text" style={css({ ...(numberOfLines === 1 ? ONE_LINE : {}), ...style })} data-testid={testID}>{children}</span>
 );
 
 type PressableStyle = NativeProps["style"] | ((state: { pressed: boolean }) => NativeProps["style"]);
@@ -299,11 +310,22 @@ export function useSettings({ scope, schema }: SettingsDefinition) {
   return state;
 }
 
-/** The pictures show no running rewrite highlighted, so nothing of it is drawn here. */
-export const Animated = {};
+/** On the web the plugin moves things with the browser's own animations, so a value only says where one rests. */
+class RestingValue {
+  constructor(private readonly at: number) {}
+  interpolate({ inputRange, outputRange }: { inputRange: number[]; outputRange: number[] }): number {
+    const next = Math.max(1, inputRange.findIndex((input) => input >= this.at));
+    const [from, to] = [inputRange[next - 1]!, inputRange[next]!];
+    return outputRange[next - 1]! + ((outputRange[next]! - outputRange[next - 1]!) * (this.at - from)) / (to - from);
+  }
+}
+export const Animated = { View, Value: RestingValue };
 export const Easing = {};
 export const Platform = { OS: "web" };
-export const AccessibilityInfo = {};
+export const AccessibilityInfo = {
+  isReduceMotionEnabled: async () => false,
+  addEventListener: () => ({ remove: () => {} }),
+};
 export const AppState = { currentState: "active" };
 
 const prompts = new Map<string, string>();

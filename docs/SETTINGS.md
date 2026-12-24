@@ -2,7 +2,7 @@
 
 Open PromptKit's settings from Paseo Settings → Plugins → the `…` menu on `prompt-kit` → **Settings**. The bar at the top reports configuration readiness and the selected path, not provider availability or generation success, and holds **Save** / **Discard** once something has changed. Nothing is written until Save.
 
-![PromptKit settings as they start: General on and four prompts off, the Prompts list, Provider CLI, current agent model, output in the prompt's language, and the prompts kept on this device](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/settings-provider-cli.png)
+![PromptKit settings as they start: General on and four prompts off, the Prompts list, Provider CLI, current agent model, output in the prompt's language, a running rewrite highlighted, and the prompts kept on this device](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/settings-overview.png)
 
 The screen reads top to bottom in setup order:
 
