@@ -1,6 +1,6 @@
 {
   "name": "paseo-prompt-kit",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "license": "MIT",
   "description": "Rewrite a rough draft into a clear message before you send it to your agent, in your own words.",
   "keywords": [

@@ -29,13 +29,13 @@ A plugin is trusted code: its server part runs unsandboxed on the machine that r
 Pin a release from npm:
 
 ```bash
-paseo plugin add npm:paseo-prompt-kit@0.9.0
+paseo plugin add npm:paseo-prompt-kit@0.9.1
 ```
 
 Install from Git. `--ref` picks the first branch, tag or commit; a later `paseo plugin update prompt-kit` follows the repository's default branch:
 
 ```bash
-paseo plugin install hungcuong9125/paseo-prompt-kit --ref v0.9.0
+paseo plugin install hungcuong9125/paseo-prompt-kit --ref v0.9.1
 ```
 
 Install from a folder:
