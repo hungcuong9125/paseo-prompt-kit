@@ -118,11 +118,11 @@ function moveClockTo(time: number): void {
   now = time;
 }
 
-/** Per running job id: the Composer it runs for, and its prompt with the answer. */
-const running = new Map<string, { readonly id: string; readonly example: typeof EXPORT }>();
+/** Per running job id: its prompt with the answer. */
+const running = new Map<string, typeof EXPORT>();
 daemon.settings = promptKitSettingsSchema.parse({});
 daemon.answer = (name, input) => {
-  const { jobId, agentId, originalPrompt } = input as { jobId: string; agentId: string | null; originalPrompt: string };
+  const { jobId, originalPrompt } = input as { jobId: string; originalPrompt: string };
   switch (name) {
     case "prompt-kit.actions.enabled": {
       const settings = promptKitSettingsSchema.parse({});
@@ -132,12 +132,12 @@ daemon.answer = (name, input) => {
     case "prompt-kit.rewrite.start": {
       const example = [EXPORT, DARK_MODE].find(({ draft }) => draft === originalPrompt);
       if (example === undefined) throw new Error(`no rewrite of: ${originalPrompt}`);
-      running.set(jobId, { id: agentId ?? NO_AGENT, example });
+      running.set(jobId, example);
       return { limitMs: TIMEOUT_MS.runCapMs };
     }
     case "prompt-kit.rewrite.watch":
       return new Promise((resolve) => {
-        const { draft, rewrite, takesMs } = running.get(jobId)!.example;
+        const { draft, rewrite, takesMs } = running.get(jobId)!;
         const answerLanguage = resolveAnswerLanguage(null, draft)?.id ?? null;
         const checked = validateRewriteOutput({ originalPrompt: draft, output: rewrite, answerLanguage });
         if (!checked.ok) throw new Error(`PromptKit refuses this rewrite: ${checked.error.message}`);
@@ -173,7 +173,6 @@ function composerAt(t: number): ComposerView {
     shown,
     focused: t < focusedUntil,
     caret: (typing !== undefined && t > typing.from && t < typing.to) || t % 1 < 0.5,
-    rewriting: [...running.values()].some((job) => job.id === id),
     works: id === AGENT && sent,
     onSend: () => {
       composerOf(id).setPrompt("");
