@@ -1,4 +1,4 @@
-import { createElement, useState, type ComponentType, type ReactNode } from "react";
+import { createElement, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from "react";
 import type { PluginIconProps, PluginTheme } from "@getpaseo/plugin";
 
 /**
@@ -27,7 +27,7 @@ function toWebStyle(style: unknown): Record<string, unknown> | undefined {
 function domProps(props: Record<string, unknown>): Record<string, unknown> {
   const {
     testID, accessibilityRole, accessibilityLabel, accessibilityHint, accessibilityState,
-    selectable, style, ...rest
+    selectable, numberOfLines, pointerEvents, onLayout, renderToHardwareTextureAndroid, shouldRasterizeIOS, style, ...rest
   } = props;
   return {
     ...rest,
@@ -62,19 +62,107 @@ export const theme: PluginTheme = {
   },
 };
 
+/** What the device under test is, asks for, and moves. */
+export const device = {
+  os: "ios" as "ios" | "web",
+  reducedMotion: false,
+  /** The width every view is given; 0 while Paseo keeps a screen mounted but hidden. */
+  width: 120,
+  /** What moves now, and what moves it. */
+  moving: new Set<"native driver" | "script" | "browser">(),
+};
+const motionListeners = new Set<(reduced: boolean) => void>();
+const layouts = new Set<() => void>();
+export function changeDevice(next: Partial<Pick<typeof device, "reducedMotion" | "width">>): void {
+  Object.assign(device, next);
+  for (const listener of [...motionListeners]) listener(device.reducedMotion);
+  for (const layout of [...layouts]) layout();
+}
+export function resetDevice(os: typeof device.os): void {
+  Object.assign(device, { os, reducedMotion: false, width: 120 });
+  device.moving.clear();
+}
+
+function move(by: "native driver" | "script" | "browser"): () => void {
+  device.moving.add(by);
+  return () => void device.moving.delete(by);
+}
+Element.prototype.animate = () => ({ cancel: move("browser") }) as unknown as Animation;
+
+class Value {
+  readonly listeners = new Set<() => void>();
+  constructor(private now: number) {}
+  setValue(next: number) {
+    this.now = next;
+    for (const listener of [...this.listeners]) listener();
+  }
+  interpolate({ inputRange, outputRange }: { inputRange: number[]; outputRange: number[] }) {
+    const read = () => {
+      const end = Math.max(1, inputRange.findIndex((stop) => this.now <= stop));
+      const part = (this.now - inputRange[end - 1]!) / (inputRange[end]! - inputRange[end - 1]!);
+      return outputRange[end - 1]! + part * (outputRange[end]! - outputRange[end - 1]!);
+    };
+    return { read, listeners: this.listeners };
+  }
+}
+type Moved = ReturnType<Value["interpolate"]>;
+
+function AnimatedView({ style, ...props }: NativeViewProps) {
+  const { transform, ...rest } = style as { transform: { translateX: Moved }[] };
+  const { read, listeners } = transform[0]!.translateX;
+  const at = useSyncExternalStore((listener) => {
+    listeners.add(listener);
+    return () => void listeners.delete(listener);
+  }, read);
+  return createElement(NativeView, { ...props, "data-light": String(at), style: rest });
+}
+
+type NativeViewProps = { children?: ReactNode; onLayout?(event: unknown): void } & Record<string, unknown>;
+function NativeView({ children, onLayout, ...props }: NativeViewProps) {
+  const tell = useRef(onLayout);
+  tell.current = onLayout;
+  useLayoutEffect(() => {
+    const layout = () => tell.current?.({ nativeEvent: { layout: { width: device.width } } });
+    layout();
+    layouts.add(layout);
+    return () => void layouts.delete(layout);
+  }, []);
+  return createElement("div", domProps(props), children);
+}
+
 export const reactNativeMock = {
   AppState: appState,
+  AccessibilityInfo: {
+    isReduceMotionEnabled: async () => device.reducedMotion,
+    addEventListener: (_name: string, listener: (reduced: boolean) => void) => {
+      motionListeners.add(listener);
+      return { remove: () => motionListeners.delete(listener) };
+    },
+  },
+  Platform: { get OS() { return device.os; } },
+  Easing: { linear: (part: number) => part },
+  Animated: {
+    Value,
+    timing: (_value: Value, options: { useNativeDriver: boolean }) => options,
+    loop({ useNativeDriver }: { useNativeDriver: boolean }) {
+      let stop = () => {};
+      return { start: () => { stop = move(useNativeDriver ? "native driver" : "script"); }, stop: () => stop() };
+    },
+    View: AnimatedView,
+  },
   Text: ({ children, ...props }: { children?: ReactNode } & Record<string, unknown>) =>
     createElement("span", domProps(props), children),
-  View: ({ children, ...props }: { children?: ReactNode } & Record<string, unknown>) =>
-    createElement("div", domProps(props), children),
+  View: NativeView,
   Pressable: ({
     children,
     onPress,
     disabled,
+    style,
     ...props
-  }: { children?: ReactNode; onPress?: () => void; disabled?: boolean } & Record<string, unknown>) =>
-    createElement("button", { ...domProps(props), onClick: onPress, disabled }, children),
+  }: { children?: ReactNode; onPress?: () => void; disabled?: boolean } & Record<string, unknown>) => {
+    const resting = typeof style === "function" ? (style as (state: { pressed: boolean }) => unknown)({ pressed: false }) : style;
+    return createElement("button", { ...domProps({ ...props, style: resting }), onClick: onPress, disabled }, children);
+  },
   ActivityIndicator: ({ color }: { color?: string }) => createElement("i", { "data-spinner": "", style: { color } }),
   StyleSheet: { create: (styles: unknown) => styles, flatten: (style: unknown) => style },
 };

@@ -10,7 +10,7 @@ It runs one of three ways, chosen in [Settings](SETTINGS.md): the agent's own pr
 
 Write in the Composer of a running agent. A `Rewrite` pill appears above it.
 
-- **Press `Rewrite`.** With several actions enabled, choose one; the one used last is marked. A wait of more than two seconds shows its seconds and a **Stop** pill. Press the waiting pill itself for the time limit, how long a rewrite usually takes, and Stop at any moment.
+- **Press `Rewrite`.** With several actions enabled, choose one; the one used last is marked. While it runs, the pill is green and a soft light passes over it; [Settings](SETTINGS.md#appearance) can switch that off. A wait of more than two seconds shows its seconds and a **Stop** pill. Press the waiting pill itself for the time limit, how long a rewrite usually takes, and Stop at any moment.
 - **The rewrite lands in the Composer.** **Undo** puts your own text back, **Redo** the rewrite. Edits you make to either one are kept.
 - **Write on, and rewrite it all.** Once you change the rewrite or add to it, **Rewrite** is back above the Composer. It rewrites everything in there, the old part and the new one, so the wording of the old part can change too. Undo gives back the text as it was before you pressed. PromptKit keeps one step: the text and its latest rewrite.
 - **Read a long one comfortably.** **Read** opens both versions at reading size, one tab each. From there, put the original back or, while you have changed nothing, rewrite the original once more.

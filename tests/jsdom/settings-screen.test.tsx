@@ -353,6 +353,21 @@ describe("draft, save and discard", () => {
   });
 });
 
+describe("the running effect", () => {
+  it("is on until it is switched off and saved, for every open app", async () => {
+    holder.state = readyState({});
+    holder.save.mockResolvedValue(true);
+    const view = await render();
+    const effect = view.querySelector<HTMLInputElement>('input[data-label="Highlight a running rewrite"]')!;
+    expect(effect.checked).toBe(true);
+    await act(async () => effect.click());
+    expect(statusText(view)).toContain("every open Paseo app");
+    expect(holder.save).not.toHaveBeenCalled();
+    await press(view, "prompt-kit-save");
+    expect(holder.save).toHaveBeenCalledWith({ ...defaults, runningEffect: false }, "r1");
+  });
+});
+
 describe("API endpoint section", () => {
   it("adds a preset by choosing it and asks for its model", async () => {
     holder.state = readyState({ transport: "api" });

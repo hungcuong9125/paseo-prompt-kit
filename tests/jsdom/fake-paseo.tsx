@@ -12,7 +12,7 @@ import {
 } from "@getpaseo/plugin/client/host";
 import contributeClient from "../../index.client.js";
 import { startDaemon, type DaemonOptions } from "./fake-daemon.js";
-import { appState, theme, toastCalls } from "./mocks.js";
+import { appState, changeDevice, device, resetDevice, theme, toastCalls } from "./mocks.js";
 
 type JsonValue = Parameters<PluginComposer["setMetadata"]>[0][string];
 
@@ -41,6 +41,7 @@ export async function openPaseo(options: DaemonOptions & { desktop?: boolean; ho
   document.hasFocus = () => windowInFront;
   const daemon = startDaemon(options);
   const compact = options.desktop !== true;
+  resetDevice(compact ? "ios" : "web");
   const shared = {
     theme,
     layout: { compact, platform: compact ? "ios" : "web" },
@@ -196,6 +197,10 @@ export async function openPaseo(options: DaemonOptions & { desktop?: boolean; ho
       const shown = button.closest("[data-screen]");
       return shown === null || shown.getAttribute("data-screen") === onScreen;
     });
+  const inSight = (selector: string) =>
+    Array.from(container.querySelectorAll<HTMLElement>(`[data-screen="${onScreen}"] ${selector}`)).filter(
+      (element) => element.closest("[data-sheet]") === null,
+    );
   const control = () => buttons("[data-controls] button").find((button) => button.closest("[data-sheet]") === null);
   async function click(from: HTMLButtonElement[], label: string): Promise<void> {
     const button = from.find((candidate) => nameOf(candidate) === label);
@@ -272,11 +277,21 @@ export async function openPaseo(options: DaemonOptions & { desktop?: boolean; ho
       const lines = Array.from(button.querySelectorAll("span"), (line) => line.textContent);
       return `${lines.length > 0 ? lines.join(": ") : nameOf(button)}${button.disabled ? " (off)" : ""}`;
     },
-    /** The colours behind the spinners in sight on this screen, outside any sheet of PromptKit's. */
-    spinners: () =>
-      Array.from(container.querySelectorAll<HTMLElement>(`[data-screen="${onScreen}"] [data-spinner]`))
-        .filter((spinner) => spinner.closest("[data-sheet]") === null)
-        .map((spinner) => spinner.parentElement!.style.backgroundColor),
+    /** The colours of the spinners in sight on this screen, outside any sheet of PromptKit's. */
+    spinners: () => inSight("[data-spinner]").map((spinner) => spinner.style.color),
+    /** The words of everything in sight with a border in this colour; a control without words gives "". */
+    bordered: (color: string) => inSight("*").filter((element) => element.style.borderColor === color).map((element) => element.textContent),
+    /** Where each passing light in sight stands. */
+    lights: () => inSight("[data-light]").map((light) => Number(light.dataset.light)),
+    /** What moves on the whole device, and what moves it. */
+    moving: () => [...device.moving],
+    async changeDevice(next: Parameters<typeof changeDevice>[0]) {
+      await act(async () => changeDevice(next));
+      await settle();
+    },
+    /** The pill itself, to see whether a panel opened from it would keep its place. */
+    pillElement: (label: RegExp) => buttons("[data-pill]").find((button) => label.test(nameOf(button))),
+    sheetElement: () => container.querySelector<HTMLElement>(`[data-screen="${onScreen}"] [data-sheet]`),
     /** What PromptKit says among the New workspace screen's fields. */
     setup: () => container.querySelector(`[data-screen="${onScreen}"] [data-setup]`)?.textContent ?? "",
     pressControl: () => click([control()!], nameOf(control()!)),

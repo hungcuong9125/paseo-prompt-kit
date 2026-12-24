@@ -19,6 +19,7 @@ import { describeReadiness } from "./readiness.js";
 import { BundledPromptsSection } from "./sections/bundled-prompts-section.js";
 import { ActionsSection } from "./sections/actions-section.js";
 import { AdvancedSection } from "./sections/advanced-section.js";
+import { AppearanceSection } from "./sections/appearance-section.js";
 import { CustomActionsSection } from "./sections/custom-actions-section.js";
 import { ApiEndpointSection } from "./sections/api-endpoint-section.js";
 import { DedicatedModelSection } from "./sections/dedicated-model-section.js";
@@ -100,11 +101,11 @@ function ReadyScreen({ settings, theme, layout }: { settings: ReadySettings } & 
   const enabledCount =
     catalogs.actions === null ? null : enabledActions(catalogs.actions, values).length;
   const readiness = describeReadiness({ values, providers: catalogs.providers, enabledActionCount: enabledCount });
-  const actionsChanged = useMemo(
+  const pillsChanged = useMemo(
     () =>
-      JSON.stringify([values.actionEnabled, values.customActions, values.actionOverrides]) !==
-      JSON.stringify([settings.values.actionEnabled, settings.values.customActions, settings.values.actionOverrides]),
-    [values.actionEnabled, values.customActions, values.actionOverrides, settings.values.actionEnabled, settings.values.customActions, settings.values.actionOverrides],
+      JSON.stringify([values.actionEnabled, values.customActions, values.actionOverrides, values.runningEffect]) !==
+      JSON.stringify([settings.values.actionEnabled, settings.values.customActions, settings.values.actionOverrides, settings.values.runningEffect]),
+    [values, settings.values],
   );
 
   return (
@@ -113,7 +114,7 @@ function ReadyScreen({ settings, theme, layout }: { settings: ReadySettings } & 
         theme={theme}
         readiness={readiness}
         draft={saveDraft}
-        actionsChanged={actionsChanged}
+        pillsChanged={pillsChanged}
         compact={layout.compact}
       />
 
@@ -165,6 +166,8 @@ function ReadyScreen({ settings, theme, layout }: { settings: ReadySettings } & 
           keyWrites={keyWrites}
         />
       ) : null}
+
+      <AppearanceSection values={values} disabled={disabled} patch={draft.patch} />
 
       <AdvancedSection
         theme={theme}

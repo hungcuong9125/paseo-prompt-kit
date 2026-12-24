@@ -10,6 +10,8 @@ import type { Seat } from "../rewrite/rewrites.js";
 import { seconds, useWait, type Wait } from "../rewrite/timing.js";
 import { useClearedJob } from "../rewrite/use-cleared-job.js";
 import { useOnScreen } from "../rewrite/use-on-screen.js";
+import { RunningCover } from "../running/running-cover.js";
+import { useRunningLook } from "../running/running-look.js";
 import { useStateIcons } from "../state-icons.js";
 import { movedOn, type DraftContext } from "./draft-seats.js";
 import { DraftRow } from "./draft-row.js";
@@ -95,6 +97,7 @@ export function createDraftItem(client: PromptKitClient) {
     const wait = useWait(job?.phase === "running" ? job : null, habits.usualMs());
     const toast = useToast();
     const icons = useStateIcons(theme);
+    const running = useRunningLook(client, theme);
     const [open, setOpen] = useState<"chooser" | "job" | null>(null);
     useMemory(memory, host.id);
 
@@ -119,7 +122,8 @@ export function createDraftItem(client: PromptKitClient) {
       habits.chose(only.id);
       if (layout.compact) setOpen("job");
     };
-    const icon = { idle: PLUGIN_ICON, busy: icons.Busy, warning: icons.Warning, ready: icons.Dot }[door.icon];
+    const look = door.icon === "busy" ? running : null;
+    const icon = { idle: PLUGIN_ICON, busy: look === null ? icons.Busy : PLUGIN_ICON, warning: icons.Warning, ready: icons.Dot }[door.icon];
     const close = () => setOpen(null);
 
     return (
@@ -127,6 +131,7 @@ export function createDraftItem(client: PromptKitClient) {
         {layout.compact ? (
           <DraftRow
             theme={theme}
+            look={look}
             icon={icon}
             title={door.title}
             detail={door.detail}
@@ -134,12 +139,14 @@ export function createDraftItem(client: PromptKitClient) {
             onPress={() => void press().catch((error: Error) => toast.error(error.message))}
           />
         ) : (
-          <Action
-            title={door.opens ? door.title : `${door.title}: ${door.detail}`}
-            icon={icon}
-            disabled={!door.opens}
-            onPress={press}
-          />
+          <RunningCover theme={theme} look={look}>
+            <Action
+              title={door.opens ? door.title : `${door.title}: ${door.detail}`}
+              icon={icon}
+              disabled={!door.opens}
+              onPress={press}
+            />
+          </RunningCover>
         )}
         <Modal title="PromptKit" open={open !== null} onOpenChange={(next) => (next ? undefined : close())}>
           <Modal.Content scrollable={false} contentContainerStyle={{ padding: 0, gap: 0 }}>

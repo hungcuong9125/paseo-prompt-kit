@@ -299,6 +299,11 @@ export function useSettings({ scope, schema }: SettingsDefinition) {
   return state;
 }
 
+/** The pictures show no running rewrite highlighted, so nothing of it is drawn here. */
+export const Animated = {};
+export const Easing = {};
+export const Platform = { OS: "web" };
+export const AccessibilityInfo = {};
 export const AppState = { currentState: "active" };
 
 const prompts = new Map<string, string>();

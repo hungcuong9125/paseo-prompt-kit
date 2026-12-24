@@ -1,24 +1,35 @@
 import { ActivityIndicator, Text, View } from "react-native";
 import type { RunningJob } from "../rewrite/job.js";
 import { seconds, useWait } from "../rewrite/timing.js";
+import { PassingLight } from "../running/passing-light.js";
+import { RunningFace } from "../running/running-face.js";
+import type { RunningLook } from "../running/running-look.js";
 import { Button, EDGE, Heading, Muted, Note, WithFooter, type PartProps, type SizedProps } from "./parts.js";
+
+/** One layer of the light on the green part of the rail, which holds no words. */
+const ON_BAR = "rgba(169, 240, 192, 0.04)";
 
 const percent = (part: number, whole: number): `${number}%` => `${Math.min(100, (part / whole) * 100)}%`;
 
 /** The wait drawn to scale: the mark is the usual finish, the end is where it stops by itself. */
 function Rail({
   theme,
+  look,
   waitedMs,
   usualMs,
   limitMs,
-}: PartProps & { waitedMs: number; usualMs: number | null; limitMs: number }) {
+}: PartProps & { look: RunningLook | null; waitedMs: number; usualMs: number | null; limitMs: number }) {
   const { accent, border, foreground, foregroundMuted } = theme.colors;
   const usual = usualMs !== null && usualMs < limitMs ? usualMs : null;
   const caption = { color: foregroundMuted, fontSize: 12, lineHeight: 18 };
   return (
     <View>
       <View style={{ height: 6, marginTop: 14, marginBottom: 8, borderRadius: 3, backgroundColor: border }}>
-        <View style={{ height: 6, borderRadius: 3, backgroundColor: accent, width: percent(waitedMs, limitMs) }} />
+        <View
+          style={{ height: 6, borderRadius: 3, overflow: "hidden", backgroundColor: look?.border ?? accent, width: percent(waitedMs, limitMs) }}
+        >
+          {look === null ? null : <PassingLight color={ON_BAR} />}
+        </View>
         {usual === null ? null : (
           <View
             style={{ position: "absolute", top: -4, left: percent(usual, limitMs), width: 2, height: 14, backgroundColor: foreground }}
@@ -46,6 +57,7 @@ function noteFor(wait: { slow: boolean; unreachable: boolean }, limitMs: number 
 /** The wait, up close. `onCarryOn` is null where only this panel can carry it. */
 export function Waiting({
   theme,
+  look,
   compact,
   job,
   actionTitle,
@@ -53,6 +65,7 @@ export function Waiting({
   onStop,
   onCarryOn,
 }: SizedProps & {
+  look: RunningLook | null;
   job: RunningJob;
   actionTitle: string;
   usualMs: number | null;
@@ -75,14 +88,20 @@ export function Waiting({
         <Muted theme={theme}>{actionTitle}</Muted>
         <View style={{ height: 110, justifyContent: "flex-end" }}>
           {wait.calm || job.limitMs === null ? (
-            <ActivityIndicator color={foregroundMuted} style={{ alignSelf: "flex-start", marginBottom: 40 }} />
+            <View style={{ alignItems: "flex-start", marginBottom: 40 }}>
+              {look === null ? (
+                <ActivityIndicator color={foregroundMuted} />
+              ) : (
+                <RunningFace theme={theme} look={look} style={{ width: 32, height: 32 }} />
+              )}
+            </View>
           ) : (
             <>
               <Text style={{ color: foreground, fontSize: 44, lineHeight: 48, fontWeight: "300" }}>
                 {seconds(wait.waitedMs)}
                 <Text style={{ color: foregroundMuted, fontSize: 18 }}> s</Text>
               </Text>
-              <Rail theme={theme} waitedMs={wait.waitedMs} usualMs={usualMs} limitMs={job.limitMs} />
+              <Rail theme={theme} look={look} waitedMs={wait.waitedMs} usualMs={usualMs} limitMs={job.limitMs} />
             </>
           )}
         </View>

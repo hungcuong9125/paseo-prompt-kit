@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useSyncExternalStore, type ComponentType } from "react";
+import { useEffect, useMemo, useSyncExternalStore, type ComponentProps, type ComponentType } from "react";
 import {
   useComposers,
   type PluginComposerPillItemProps,
@@ -15,6 +15,8 @@ import { seconds, useWait, type Wait } from "../rewrite/timing.js";
 import { useClearedJob } from "../rewrite/use-cleared-job.js";
 import { useOnScreen } from "../rewrite/use-on-screen.js";
 import { useStop } from "../rewrite/use-stop.js";
+import { RunningCover } from "../running/running-cover.js";
+import { useRunningLook } from "../running/running-look.js";
 import { useStateIcons } from "../state-icons.js";
 
 function waitLabel(wait: Wait): string {
@@ -60,6 +62,7 @@ export function createRewritePills(client: PromptKitClient) {
     const prompt = useComposers({ agentId })[0]?.prompt ?? null;
     const job = asItStands(kept, prompt);
     const icons = useStateIcons(theme);
+    const look = useRunningLook(client, theme);
     const seat = useMemo<Seat>(() => ({ id: agentId, agentId, workspaceId }), [agentId, workspaceId]);
     const panels = useMemo(() => panelsFor(client, seat, agentId), [seat, agentId]);
     const wait = useWait(job?.phase === "running" ? job : null, habits.usualMs());
@@ -73,6 +76,14 @@ export function createRewritePills(client: PromptKitClient) {
     }, [agentId, lands]);
 
     if (prompt === null) return null;
+    /** One element through every state, so that a panel opened from it keeps its place. */
+    const statePill = (pill: ComponentProps<typeof ComposerPill>, running = false) => (
+      <RunningCover key="state" theme={theme} look={running ? look : null} label={pill.label}>
+        <ComposerPill {...pill} />
+      </RunningCover>
+    );
+    const runningPill = (label: string) =>
+      statePill({ icon: look === null ? icons.Busy : PLUGIN_ICON, label, onPress: () => openPopover(panels.job) }, true);
     const read = (label: string, icon = "BookOpen") => (
       <ComposerPill key="read" icon={icon} label={label} onPress={() => openPopover(panels.job)} />
     );
@@ -89,32 +100,29 @@ export function createRewritePills(client: PromptKitClient) {
       else openPopover(panels.chooser);
     };
     const rewrite =
-      offered.status === "ready" && enabledActions(client).length === 0 ? null : (
-        <ComposerPill key="state" icon={PLUGIN_ICON} label="Rewrite" onPress={pressRewrite} />
-      );
+      offered.status === "ready" && enabledActions(client).length === 0
+        ? null
+        : statePill({ icon: PLUGIN_ICON, label: "Rewrite", onPress: pressRewrite });
 
     if (job === null) return rewrite;
     if (job.phase === "running" && wait !== null) {
       return (
         <>
-          <ComposerPill key="state" icon={icons.Busy} label={waitLabel(wait)} onPress={() => openPopover(panels.job)} />
+          {runningPill(waitLabel(wait))}
           {wait.calm ? null : <ComposerPill key="stop" icon="Square" label="Stop" onPress={stop} />}
         </>
       );
     }
-    if (job.phase === "stopping") {
-      return <ComposerPill key="state" icon={icons.Busy} label="Stopping" onPress={() => openPopover(panels.job)} />;
-    }
+    if (job.phase === "stopping") return runningPill("Stopping");
     if (job.phase === "failed") {
       return (
         <>
-          <ComposerPill
-            key="state"
-            icon={icons.Warning}
-            label={job.error.code === "timeout" ? "Took too long" : "Couldn't rewrite"}
-            title={job.error.message}
-            onPress={() => openPopover(panels.job)}
-          />
+          {statePill({
+            icon: icons.Warning,
+            label: job.error.code === "timeout" ? "Took too long" : "Couldn't rewrite",
+            title: job.error.message,
+            onPress: () => openPopover(panels.job),
+          })}
           <ComposerPill key="retry" icon="RotateCw" label="Try again" onPress={() => start(job.actionId)} />
         </>
       );
