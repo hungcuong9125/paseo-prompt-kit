@@ -2,16 +2,17 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { SettingsCard, SettingsSection } from "@getpaseo/plugin/client/ui";
 import { listLanguages } from "../../../shared/language-registry/registry.js";
 import { SOURCE_LANGUAGE } from "../../../shared/language-registry/schema.js";
-import type { PromptKitSettings } from "../../../shared/settings.js";
-import type { SettingsPatch } from "../draft.js";
+import type { SettingsDocument } from "../document.js";
+import type { PartDraft } from "../draft.js";
+import type { SaveBarAt } from "../ui/save-bar.js";
 import { SplitSelect } from "../ui/split-select.js";
 
 export interface EngineSectionProps {
   theme: PluginTheme;
   compact: boolean;
-  values: PromptKitSettings;
-  disabled: boolean;
-  patch(update: SettingsPatch): void;
+  document: SettingsDocument;
+  draft: PartDraft;
+  bar: SaveBarAt;
 }
 
 const TRANSPORT_OPTIONS = [
@@ -40,8 +41,17 @@ const LANGUAGE_OPTIONS = [
   ...listLanguages().map((language) => ({ label: language.label, value: language.id })),
 ] as const;
 
-/** Transport, the CLI's model source, and output language. Model source exists only for Provider CLI. */
-export function EngineSection({ theme, compact, values, disabled, patch }: EngineSectionProps) {
+/** Transport and the CLI's model source, which wait for Save, and output language, which does not. */
+export function EngineSection({ theme, compact, document, draft, bar }: EngineSectionProps) {
+  const { values, saving, patch } = draft;
+  const { outputLanguage } = document.shown;
+  const loaded = LANGUAGE_OPTIONS.some((option) => option.value === outputLanguage);
+  const language = document.row(
+    "outputLanguage",
+    outputLanguage === SOURCE_LANGUAGE
+      ? "The rewrite keeps the language the prompt was written in."
+      : "The prose is translated; paths, commands, code and names stay exactly as written.",
+  );
   return (
     <SettingsSection
       title="Rewrite engine"
@@ -55,9 +65,10 @@ export function EngineSection({ theme, compact, values, disabled, patch }: Engin
           hint={TRANSPORT_HINT[values.transport]}
           value={values.transport}
           options={TRANSPORT_OPTIONS}
-          disabled={disabled}
-          onValueChange={(transport) => patch({ transport: transport === "api" ? "api" : "cli" })}
+          disabled={saving}
+          onValueChange={(transport) => patch("transport", { transport: transport === "api" ? "api" : "cli" })}
         />
+        {bar("transport")}
         {values.transport === "cli" ? (
           <SplitSelect
             theme={theme}
@@ -66,34 +77,22 @@ export function EngineSection({ theme, compact, values, disabled, patch }: Engin
             hint={MODEL_HINT[values.modelMode]}
             value={values.modelMode}
             options={MODEL_OPTIONS}
-            disabled={disabled}
+            disabled={saving}
             onValueChange={(modelMode) =>
-              patch({ modelMode: modelMode === "dedicated" ? "dedicated" : "current" })
+              patch("modelMode", { modelMode: modelMode === "dedicated" ? "dedicated" : "current" })
             }
           />
         ) : null}
+        {bar("modelMode")}
         <SplitSelect
           theme={theme}
           compact={compact}
           label="Output language"
-          hint={
-            values.outputLanguage === SOURCE_LANGUAGE
-              ? "The rewrite keeps the language the prompt was written in."
-              : "The prose is translated; paths, commands, code and names stay exactly as written."
-          }
-          error={
-            LANGUAGE_OPTIONS.some((option) => option.value === values.outputLanguage)
-              ? null
-              : `"${values.outputLanguage}" is not a loaded language. See docs/guides/output-languages.md.`
-          }
-          value={values.outputLanguage}
-          options={
-            LANGUAGE_OPTIONS.some((option) => option.value === values.outputLanguage)
-              ? LANGUAGE_OPTIONS
-              : [{ label: `${values.outputLanguage} (missing)`, value: values.outputLanguage }, ...LANGUAGE_OPTIONS]
-          }
-          disabled={disabled}
-          onValueChange={(outputLanguage) => patch({ outputLanguage })}
+          hint={language.hint}
+          error={language.error ?? (loaded ? null : `"${outputLanguage}" is not a loaded language. See docs/guides/output-languages.md.`)}
+          value={outputLanguage}
+          options={loaded ? LANGUAGE_OPTIONS : [{ label: `${outputLanguage} (missing)`, value: outputLanguage }, ...LANGUAGE_OPTIONS]}
+          onValueChange={(chosen) => document.choose("outputLanguage", () => ({ outputLanguage: chosen }))}
         />
       </SettingsCard>
     </SettingsSection>

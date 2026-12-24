@@ -1,19 +1,28 @@
 # Settings
 
-Open PromptKit's settings from Paseo Settings → Plugins → the `…` menu on `prompt-kit` → **Settings**. The bar at the top reports configuration readiness and the selected path, not provider availability or generation success, and holds **Save** / **Discard** once something has changed. Nothing is written until Save.
+Open PromptKit's settings from Paseo Settings → Plugins → the `…` menu on `prompt-kit` → **Settings**. The bar at the top reports configuration readiness and the selected path of the settings as they are stored, not provider availability or generation success, and names the sections with unsaved changes.
+
+## What is saved when
+
+- **At once:** the switches (every action, **Highlight a running rewrite**, **Debug log**) and **Output language**. The row says **Saved.** If it could not be saved, the control goes back to what is stored and the row says why.
+- **With Save:** prompts, the rewrite engine (Transport, Model source, the dedicated model, API endpoints, the per-provider overrides) and the timeout. **Unsaved changes** with **Save** and **Discard** appears right under the row you changed last and says why it cannot be saved yet, or, for the engine, whether a rewrite could run afterwards. Each of these parts is saved by itself: **Save** never stores, and **Discard** never drops, what you left open in another part.
+
+A choice that is saved at once leaves an open draft as it is. If another open Paseo app saves meanwhile, your draft goes over the newest settings; only when that app changed the same part is Save refused, and **Discard** then shows its version. Unsaved changes are gone once you leave the screen.
+
+## The screen
 
 ![PromptKit settings as they start: General on and four prompts off, the Prompts list, Provider CLI, current agent model, output in the prompt's language, a running rewrite highlighted, and the prompts kept on this device](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/settings-overview.png)
 
 The screen reads top to bottom in setup order:
 
-1. **Actions** — one switch per action, bundled or custom; up to 6 can be on. With one enabled action, **Rewrite** runs it at once; with two or more it asks which; with none it is not shown. Saving updates every open Paseo app.
+1. **Actions** — one switch per action, bundled or custom; up to 6 can be on. With one enabled action, **Rewrite** runs it at once; with two or more it asks which; with none it is not shown. A switch takes effect at once in every open Paseo app. A prompt you add is listed here once it is saved.
 2. **Prompts** — the bundled prompts, your custom prompts and **Add prompt** share one card. Press **Edit** beside General to change its rewrite and task instructions directly, then **Save**. Its identity stays `general`: editing does not create another action, so with General alone switched on **Rewrite** still runs at once instead of asking which action to use. **Discard** removes unsaved edits. An update never changes a prompt you edited: it stays marked **Default · Modified** and keeps your text, under the updated shared rules. To switch to the new bundled text, open **Edit**, press **Reset to bundled default**, confirm, then **Save**; copy your text first if you want to keep it. The reset removes only that prompt's edit, not endpoint or model settings. Core rules remain visible and read-only.
 
    ![The Prompts list with General marked Default · Modified and its editor open on a person's own instructions](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/reset-edited-general.png)
 
    ![The end of the same editor: the last of the read-only core rules, then Reset to bundled default and Close editor](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/reset-to-default.png)
 
-   **Add prompt** creates an optional additional action, written as action-pack JSON. It opens a sample (Blank template, Find the cause, Plan first, Testable requirements, Handoff note, or a copy of one of yours); change the id, title and instructions, press **Apply** to check the JSON, then **Save**. Apply or cancel the prompt you are editing before saving other settings. Prompts you added are never deleted or merged into General by themselves.
+   **Add prompt** creates an optional additional action, written as action-pack JSON. It opens a sample (Blank template, Find the cause, Plan first, Testable requirements, Handoff note, or a copy of one of yours); change the id, title and instructions, then **Save**. While the JSON cannot be used, the reason is shown beside Save. **Delete** waits for Save too. Prompts you added are never deleted or merged into General by themselves.
 3. **Rewrite engine** — Transport, Model source (Provider CLI only) and Output language. Every other section appears only when these need it.
 4. **Dedicated model** (Provider CLI with Dedicated model) or **API endpoint** (Direct API).
 5. **Appearance** — one switch, **Highlight a running rewrite**, on by default. See [Appearance](#appearance).
@@ -31,7 +40,7 @@ The screen reads top to bottom in setup order:
 | Testable requirements | Organize requested behaviours and observable checks. | Keep must / should / may, exclusions and stop gates; do not invent thresholds or acceptance criteria. |
 | Handoff note | Ask the agent to record actual progress, evidence, unknowns and next steps. | No fabricated test results or fixed step count; no new commands or file writes unless requested. |
 
-Choose **Apply** to validate the JSON and add it to the settings draft, then **Save** to persist it. Samples are copied, not linked: updating the plugin does **not** overwrite custom prompts you already saved. Reopen **Add prompt** to inspect a revised sample and copy the desired instructions into your existing prompt deliberately.
+Samples are copied, not linked: updating the plugin does **not** overwrite custom prompts you already saved. Reopen **Add prompt** to inspect a revised sample and copy the desired instructions into your existing prompt deliberately.
 
 Adding another enabled prompt makes **Rewrite** ask which one to use; editing General does not. To keep rewriting in one press, leave only the prompt you want enabled under **Actions**. Samples improve the instructions, but are not a guarantee of model output quality: review the rewritten message before sending it.
 
@@ -72,7 +81,7 @@ On `Direct API`, an agent whose provider is mapped under **Advanced → Endpoint
 
 ## API endpoint
 
-Choose an endpoint — presets and your saved custom endpoints are listed A–Z (Anthropic, Cloudflare Workers AI, Google Gemini, Groq, Local server, OpenAI, OpenRouter), with **Custom endpoint…** last — fill in the base URL, pick a **Key source** (see [API keys](API-KEYS.md)), and press **Test**. A successful test fills the **Model** list from the endpoint; the rewrite refuses a model outside that list. When a list has more than 8 models, a **Filter models** row above Model narrows the dropdown by name or id; the saved model always stays in it. Save is blocked while the endpoint cannot work (for example an empty base URL), with the reason in the status bar. Endpoint IDs must be unique across the settings draft: the pre-save check rejects duplicates so endpoint selections and provider mappings cannot become ambiguous.
+Choose an endpoint — presets and your saved custom endpoints are listed A–Z (Anthropic, Cloudflare Workers AI, Google Gemini, Groq, Local server, OpenAI, OpenRouter), with **Custom endpoint…** last — fill in the base URL, pick a **Key source** (see [API keys](API-KEYS.md)), and press **Test**. A successful test fills the **Model** list from the endpoint; the rewrite refuses a model outside that list. When a list has more than 8 models, a **Filter models** row above Model narrows the dropdown by name or id; the saved model always stays in it. Save is blocked while the endpoint cannot work (for example an empty base URL), with the reason beside it. A removed endpoint stays on screen, greyed out, until you save or choose another. Endpoint IDs must be unique: the pre-save check rejects duplicates so endpoint selections and provider mappings cannot become ambiguous.
 
 ![The Rewrite engine and API endpoint sections on Direct API with the Google Gemini endpoint: base URL, key source, key variable, connection test and model](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/settings-direct-api.png)
 
@@ -80,7 +89,7 @@ Choose an endpoint — presets and your saved custom endpoints are listed A–Z 
 
 `Highlight a running rewrite` (on by default): while a rewrite runs, its pill or button is green and a soft light passes over it, until the rewrite is done, fails or is stopped. The same goes for the entry in the phone's model sheet, **Rewriting…** on the phone's New workspace screen, and the panel that shows the wait. On a device that asks for less motion the green stays and the light stands still.
 
-Switched off, a running rewrite looks like the other pills, in grey with a small spinner, and **Rewriting…** is plain text. Saving changes every open Paseo app at once, also while a rewrite runs. After Paseo starts, a running rewrite is grey until PromptKit has read this setting. If the settings can't be read later on, the last choice it read stays.
+Switched off, a running rewrite looks like the other pills, in grey with a small spinner, and **Rewriting…** is plain text. The switch changes every open Paseo app at once, also while a rewrite runs. After Paseo starts, a running rewrite is grey until PromptKit has read this setting. If the settings can't be read later on, the last choice it read stays.
 
 ## Advanced
 

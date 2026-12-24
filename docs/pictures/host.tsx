@@ -299,15 +299,13 @@ export function useRpc({ name }: { name: string }) {
 }
 
 export function useSettings({ scope, schema }: SettingsDefinition) {
-  const [state] = useState(() => ({
-    status: "ready",
-    revision: "1",
-    saving: false,
-    saveError: null,
-    values: scope === "device" ? schema.parse({}) : daemon.settings,
-    save: async () => true,
-  }));
-  return state;
+  const [values, setValues] = useState(() => (scope === "device" ? schema.parse({}) : daemon.settings));
+  const save = async (next: unknown) => {
+    if (scope !== "device") daemon.settings = next;
+    setValues(next);
+    return true;
+  };
+  return { status: "ready", revision: "1", saving: false, saveError: null, values, save };
 }
 
 /** On the web the plugin moves things with the browser's own animations, so a value only says where one rests. */

@@ -5,7 +5,7 @@ import { validateDedicatedSelection } from "./selection.js";
 
 type Providers = ProviderCatalogOutput["providers"];
 
-/** Status line: would a rewrite run, over which path, and if not why. Computed from the draft. */
+/** Would a rewrite run with these settings, over which path, and if not why. */
 export type Readiness =
   | { kind: "ready"; path: string; detail: string }
   | { kind: "blocked"; path: string; reason: string }
@@ -34,6 +34,12 @@ function pathLabel(values: PromptKitSettings): string {
     return `${transport} · ${provider} · ${model}`;
   }
   return `${transport} · current agent model`;
+}
+
+const STATE = { ready: "Configured", blocked: "Not ready", checking: "Checking" } as const;
+
+export function readinessTitle({ kind, path }: Readiness): string {
+  return `${STATE[kind]} · ${path}`;
 }
 
 export function describeReadiness(input: ReadinessInput): Readiness {

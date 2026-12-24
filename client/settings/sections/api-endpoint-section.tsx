@@ -8,7 +8,6 @@ import {
 } from "@getpaseo/plugin/client/ui";
 import { isApiProtocolId, protocolNeedsAccountId, type ApiEndpoint, type ApiProtocolId } from "../../../shared/api-protocol.js";
 import type { ApiTestOutput } from "../../../shared/rpc.js";
-import type { PromptKitSettings } from "../../../shared/settings.js";
 import {
   ENDPOINT_PRESETS,
   KEY_SOURCE_OPTIONS,
@@ -18,16 +17,14 @@ import {
   isUsableSecretsDir,
   validateEndpoint,
 } from "../api-endpoints.js";
-import type { SettingsPatch } from "../draft.js";
+import type { PartDraft } from "../draft.js";
 import { MODEL_FILTER_THRESHOLD, describeFilter, filterModels } from "../model-filter.js";
+import type { SaveBarAt } from "../ui/save-bar.js";
 import { StoredKeyRows, type StoredKeyRowsProps } from "./stored-key-rows.js";
 
 export interface ApiEndpointSectionProps {
-  values: PromptKitSettings;
-  disabled: boolean;
-  /** Bumps when the draft is discarded or saved, so text fields re-read their value. */
-  epoch: number;
-  patch(update: SettingsPatch): void;
+  draft: PartDraft;
+  bar: SaveBarAt;
   /** Runs the real key lookup and model list against one endpoint. */
   test(endpoint: ApiEndpoint, secretsDir: string | null): Promise<ApiTestOutput>;
   keyStatus: StoredKeyRowsProps["status"];
@@ -68,14 +65,19 @@ function secretDestination(endpoint: ApiEndpoint, name: string, secretsDir: stri
 }
 
 /** Pick endpoint → fill details → Test → pick model. One picker for presets and custom entries. */
-export function ApiEndpointSection({ values, disabled, epoch, patch, test, keyStatus, writeKey, keyWrites }: ApiEndpointSectionProps) {
+export function ApiEndpointSection({ draft, bar, test, keyStatus, writeKey, keyWrites }: ApiEndpointSectionProps) {
+  const { values, saving, epoch, patch } = draft;
+  /** An endpoint removed but still drawn, so that Save stays where Remove was pressed. */
+  const [removed, setRemoved] = useState<ApiEndpoint | null>(null);
   const [tests, setTests] = useState<Readonly<Record<string, TestState>>>({});
   const [modelQuery, setModelQuery] = useState("");
   const live = useRef({ values, active: true });
   live.current.values = values;
   useEffect(() => { live.current.active = true; return () => { live.current.active = false; }; }, []);
 
-  const selected = values.apiEndpoints.find((endpoint) => endpoint.id === values.apiEndpointId) ?? null;
+  const selected = values.apiEndpoints.find((endpoint) => endpoint.id === values.apiEndpointId) ?? removed;
+  const gone = selected !== null && selected === removed;
+  const disabled = saving || gone;
   const selectedIsPreset = selected !== null && PRESET_IDS.has(selected.id);
   const testState: TestState = selected === null ? { kind: "idle" } : (tests[selected.id] ?? { kind: "idle" });
   const problem = selected === null ? null : validateEndpoint(selected, values.apiEndpoints, selected.id);
@@ -104,7 +106,8 @@ export function ApiEndpointSection({ values, disabled, epoch, patch, test, keySt
   /** Choosing an endpoint selects one that exists or adds it from its preset. */
   const choose = (choice: string) => {
     setModelQuery("");
-    patch((current) => {
+    setRemoved(null);
+    patch("endpoint", (current) => {
       if (choice === NONE) return { apiEndpointId: null, apiModel: null };
       if (current.apiEndpoints.some((endpoint) => endpoint.id === choice)) {
         return {
@@ -143,11 +146,11 @@ export function ApiEndpointSection({ values, disabled, epoch, patch, test, keySt
     });
   };
 
-  const edit = (changes: Partial<ApiEndpoint>) => {
+  const edit = (row: string, changes: Partial<ApiEndpoint>) => {
     if (selected === null) return;
     const id = selected.id;
     setTests((previous) => ({ ...previous, [id]: { kind: "idle" } }));
-    patch((current) => ({ apiEndpoints: withEndpoint(current.apiEndpoints, id, changes) }));
+    patch(row, (current) => ({ apiEndpoints: withEndpoint(current.apiEndpoints, id, changes) }));
   };
 
   const remove = () => {
@@ -155,7 +158,8 @@ export function ApiEndpointSection({ values, disabled, epoch, patch, test, keySt
     const id = selected.id;
     // A later custom endpoint can reuse this id.
     setTests((previous) => ({ ...previous, [id]: { kind: "idle" } }));
-    patch((current) => ({
+    setRemoved(selected);
+    patch("remove", (current) => ({
       apiEndpoints: current.apiEndpoints.filter((endpoint) => endpoint.id !== id),
       apiEndpointId: null,
       apiModel: null,
@@ -177,7 +181,7 @@ export function ApiEndpointSection({ values, disabled, epoch, patch, test, keySt
         // Test fills the model list; an empty answer leaves it alone.
         if (output.models.length > 0) {
           const models = [...output.models];
-          patch((current) => ({ apiEndpoints: withEndpoint(current.apiEndpoints, endpoint.id, { models }) }));
+          patch("test", (current) => ({ apiEndpoints: withEndpoint(current.apiEndpoints, endpoint.id, { models }) }));
         }
       } else {
         setTests((previous) => ({
@@ -221,13 +225,14 @@ export function ApiEndpointSection({ values, disabled, epoch, patch, test, keySt
       <SettingsCard>
         <SettingsSelect
           label="Endpoint"
-          hint={selected === null ? "Choosing a preset adds it; it is saved with the screen." : undefined}
-          error={selected === null ? "API rewrites will not run until an endpoint is chosen." : null}
+          hint={selected === null ? "Choosing a preset adds it once you save." : undefined}
+          error={selected === null || gone ? "API rewrites will not run until an endpoint is chosen." : null}
           value={values.apiEndpointId ?? NONE}
           options={endpointOptions}
-          disabled={disabled}
+          disabled={saving}
           onValueChange={choose}
         />
+        {bar("endpoint")}
 
         {selected === null ? null : (
           <>
@@ -239,8 +244,9 @@ export function ApiEndpointSection({ values, disabled, epoch, patch, test, keySt
                   initialValue={selected.label}
                   placeholder="My endpoint"
                   disabled={disabled}
-                  onChangeText={(label) => edit({ label })}
+                  onChangeText={(label) => edit("label", { label })}
                 />
+                {bar("label")}
                 <SettingsSelect
                   key={`${selected.id}-protocol`}
                   label="Protocol"
@@ -249,9 +255,10 @@ export function ApiEndpointSection({ values, disabled, epoch, patch, test, keySt
                   options={PROTOCOL_OPTIONS}
                   disabled={disabled}
                   onValueChange={(protocol) =>
-                    edit({ protocol: isApiProtocolId(protocol) ? protocol : "openai" })
+                    edit("protocol", { protocol: isApiProtocolId(protocol) ? protocol : "openai" })
                   }
                 />
+                {bar("protocol")}
               </>
             )}
             <SettingsInput
@@ -261,8 +268,9 @@ export function ApiEndpointSection({ values, disabled, epoch, patch, test, keySt
               initialValue={selected.baseUrl}
               placeholder="https://api.openai.com/v1"
               disabled={disabled}
-              onChangeText={(baseUrl) => edit({ baseUrl })}
+              onChangeText={(baseUrl) => edit("baseUrl", { baseUrl })}
             />
+            {bar("baseUrl")}
             <SettingsSelect
               key={`${selected.id}-keySource`}
               label="Key source"
@@ -277,9 +285,10 @@ export function ApiEndpointSection({ values, disabled, epoch, patch, test, keySt
               options={KEY_SOURCE_OPTIONS}
               disabled={disabled}
               onValueChange={(keySource) =>
-                edit({ keySource: keySource === "secrets_file" || keySource === "none" ? keySource : "env" })
+                edit("keySource", { keySource: keySource === "secrets_file" || keySource === "none" ? keySource : "env" })
               }
             />
+            {bar("keySource")}
             {protocolNeedsAccountId(selected.protocol) ? (
               <SettingsInput
                 key={`${epoch}-${selected.id}-account`}
@@ -293,9 +302,10 @@ export function ApiEndpointSection({ values, disabled, epoch, patch, test, keySt
                 initialValue={selected.accountIdVar}
                 placeholder="CLOUDFLARE_ACCOUNT_ID"
                 disabled={disabled}
-                onChangeText={(accountIdVar) => edit({ accountIdVar })}
+                onChangeText={(accountIdVar) => edit("accountIdVar", { accountIdVar })}
               />
             ) : null}
+            {bar("accountIdVar")}
             {selected.keySource === "none" ? null : (
               <SettingsInput
                 key={`${epoch}-${selected.id}-key`}
@@ -309,9 +319,10 @@ export function ApiEndpointSection({ values, disabled, epoch, patch, test, keySt
                 initialValue={selected.apiKeyEnv}
                 placeholder="GEMINI_API_KEY"
                 disabled={disabled}
-                onChangeText={(apiKeyEnv) => edit({ apiKeyEnv })}
+                onChangeText={(apiKeyEnv) => edit("apiKeyEnv", { apiKeyEnv })}
               />
             )}
+            {bar("apiKeyEnv")}
             {selected.keySource === "secrets_file" ? (
               <SettingsInput
                 key={`${epoch}-secretsDir`}
@@ -323,10 +334,11 @@ export function ApiEndpointSection({ values, disabled, epoch, patch, test, keySt
                 disabled={disabled}
                 onChangeText={(text) => {
                   setTests({});
-                  patch({ secretsDir: text.trim() === "" ? null : text.trim() });
+                  patch("secretsDir", { secretsDir: text.trim() === "" ? null : text.trim() });
                 }}
               />
             ) : null}
+            {bar("secretsDir")}
             {selected.keySource === "secrets_file" && secretsDirError === null ? (
               <>
                 {protocolNeedsAccountId(selected.protocol) ? (
@@ -361,6 +373,7 @@ export function ApiEndpointSection({ values, disabled, epoch, patch, test, keySt
               disabled={disabled || problem !== null || testState.kind === "running"}
               onPress={() => void runTest(selected)}
             />
+            {bar("test")}
 
             {modelOptions.length > MODEL_FILTER_THRESHOLD ? (
               <SettingsInput
@@ -381,7 +394,7 @@ export function ApiEndpointSection({ values, disabled, epoch, patch, test, keySt
                 value={values.apiModel ?? NONE}
                 options={[{ label: "Select a model", value: NONE }, ...filterModels(modelOptions, modelQuery, values.apiModel)]}
                 disabled={disabled}
-                onValueChange={(apiModel) => patch({ apiModel: apiModel === NONE ? null : apiModel })}
+                onValueChange={(apiModel) => patch("model", { apiModel: apiModel === NONE ? null : apiModel })}
               />
             ) : (
               <SettingsInput
@@ -392,17 +405,19 @@ export function ApiEndpointSection({ values, disabled, epoch, patch, test, keySt
                 initialValue={values.apiModel ?? ""}
                 placeholder={MODEL_PLACEHOLDER[selected.protocol]}
                 disabled={disabled}
-                onChangeText={(model) => patch({ apiModel: model.trim() === "" ? null : model.trim() })}
+                onChangeText={(model) => patch("model", { apiModel: model.trim() === "" ? null : model.trim() })}
               />
             )}
+            {bar("model")}
 
             <SettingsAction
               label="Remove endpoint"
-              hint="Drops it from this document. A preset can be added again from the list."
-              actionLabel="Remove"
+              hint={gone && draft.dirty ? "It is removed once you save." : "Drops it from this document. A preset can be added again from the list."}
+              actionLabel={gone ? "Removed" : "Remove"}
               disabled={disabled}
               onPress={remove}
             />
+            {bar("remove")}
           </>
         )}
       </SettingsCard>

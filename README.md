@@ -96,7 +96,7 @@ Four more are switched off until you want them:
 | **Hand over** | A clear handover: who does each job, who reports to whom, who is on duty until when, and what must wait for you. |
 | **Short and direct** | The same message, as short as it can be without losing anything the agent needs. |
 
-![The Actions list in Settings: General and Review are switched on; QA check, Hand over and Short and direct are off](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/prompt-switches.png)
+![The Actions list in Settings: General is on and Review was just switched on and saved; QA check, Hand over and Short and direct are off](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/prompt-switches.png)
 
 Switch them on under Settings → **Actions**, up to six at once. With two or more on, **Rewrite** asks which one to use.
 
@@ -113,7 +113,7 @@ Two things are gone, and what they did is done elsewhere:
 
 ## Settings
 
-Open Paseo Settings → Plugins → the `…` menu on `prompt-kit` → **Settings**. Nothing changes until you press **Save**.
+Open Paseo Settings → Plugins → the `…` menu on `prompt-kit` → **Settings**. A switch and **Output language** take effect at once. What you type or set up in several steps waits for **Save**, which appears right under it.
 
 Choose how the rewrite runs:
 
@@ -123,7 +123,7 @@ Choose how the rewrite runs:
 | One CLI model for every rewrite | Provider CLI | Dedicated model |
 | An API, usually the fastest | Direct API | Chosen under **API endpoint** |
 
-For an API, pick an endpoint, say where its key is, press **Test**, choose a model and save.
+For an API, pick an endpoint, say where its key is, press **Test**, choose a model and press **Save**.
 
 **Output language** is **Same as the prompt** unless you change it. It can also translate your prompt into English, Tiếng Việt, 日本語, 中文, 한국어, Español, Français or Deutsch, or [a language you add](https://github.com/hungcuong9125/paseo-prompt-kit/blob/main/docs/guides/output-languages.md). An answer clearly in the wrong language is refused and your draft is kept.
 
@@ -153,7 +153,7 @@ Key values are never logged and never sent back to the app. The file format, sto
 
 ## Reporting a bug
 
-1. In Settings → **Advanced**, switch on **Debug log** and save.
+1. In Settings → **Advanced**, switch on **Debug log**.
 2. Make the failure happen once.
 3. Run `paseo plugin logs prompt-kit` and copy the lines with the failing `request=` id, from `debug rewrite start` to `rewrite failed`.
 4. Add them to a [new issue](https://github.com/hungcuong9125/paseo-prompt-kit/issues), then switch the log off.

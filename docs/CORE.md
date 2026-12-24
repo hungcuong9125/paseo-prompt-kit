@@ -102,7 +102,8 @@ client/                          The app-side contribution
   settings/                      The Settings screen (feature folder)
     settings-page.tsx              The host's settings, then what this device alone keeps.
     settings-screen.tsx            The host's settings: status bar + sections in order.
-    draft.ts                       Draft hook: functional patches, save by revision, discard, epoch.
+    document.ts                    Every write to the settings, one at a time over the newest stored document; a choice is one such write.
+    draft.ts                       One part's unsaved changes, and which settings each part saves together.
     readiness.ts                   Pure: whether rewrite can run, through which path, and why not.
     validation.ts                  Pure: why saving is blocked (timeout, endpoint, mapping).
     selection.ts                   Pure: checks the dedicated/API selection (shared with the runner).
@@ -120,7 +121,7 @@ client/                          The app-side contribution
       appearance-section.tsx
       advanced-section.tsx
       kept-prompts-section.tsx
-    ui/                            Three small primitives outside the host kit: tokens, Button, Notice, StatusBar
+    ui/                            What the host kit lacks: tokens, Button, Notice, SplitSelect, StatusBar (readiness), save-bar (Save beside a part)
 
 server/                          The daemon-side contribution
   rewrite-engine/                Runs one resolved rewrite and returns a validated result
@@ -215,7 +216,7 @@ execution modes. Listing and execution resolve through the same effective regist
 
 The daemon reads its own settings for every rewrite, so no client read can stop one. The pills
 follow `actions.enabled`; the enabled set `E` is computed in `shared/action-registry/enabled.ts`.
-`actions.list` serves the settings screen's unsaved draft. A custom action resolves against the
+`actions.list` gives the settings screen the stored actions with their bundled instructions. A custom action resolves against the
 same registry as a bundled one and has no separate path.
 
 Starting a known `jobId` runs nothing again, and an unknown one is answered `job_lost`, so a

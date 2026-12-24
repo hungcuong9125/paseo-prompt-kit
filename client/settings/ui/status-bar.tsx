@@ -1,89 +1,34 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import type { SettingsDraft } from "../draft.js";
-import type { Readiness } from "../readiness.js";
-import { Button } from "./button.js";
+import { readinessTitle, type Readiness } from "../readiness.js";
 import { Notice } from "./notice.js";
-import type { Tone } from "./tokens.js";
 
 export interface StatusBarProps {
   theme: PluginTheme;
+  /** Of the settings as they are stored. */
   readiness: Readiness;
-  draft: SettingsDraft;
-  /** True when the draft changes what the pills offer or how they look. */
-  pillsChanged: boolean;
+  /** What is wrong with the stored settings although a rewrite may run. */
+  problem: string | null;
+  /** The parts with unsaved changes, by the name of their section. */
+  unsaved: readonly string[];
   compact: boolean;
 }
 
-function tone(readiness: Readiness, draft: SettingsDraft): Tone {
-  if (draft.saveError !== null || draft.problem !== null) return "danger";
-  if (readiness.kind === "blocked") return "warning";
-  if (readiness.kind === "checking") return "info";
-  return "success";
-}
+const TONE = { ready: "success", blocked: "warning", checking: "info" } as const;
 
-function title(readiness: Readiness, draft: SettingsDraft): string {
-  if (draft.problem !== null) return "Cannot save yet";
-  if (draft.saveError !== null) return "Save failed";
-  switch (readiness.kind) {
-    case "ready":
-      return `Configured · ${readiness.path}`;
-    case "blocked":
-      return `Not ready · ${readiness.path}`;
-    case "checking":
-      return `Checking · ${readiness.path}`;
-  }
-}
-
-function lines(readiness: Readiness, draft: SettingsDraft, pillsChanged: boolean): string[] {
-  const out: string[] = [];
-  if (draft.problem !== null) out.push(draft.problem);
-  else if (draft.saveError !== null) out.push(draft.saveError);
-  else if (readiness.kind === "blocked") out.push(readiness.reason);
-  else out.push(`${readiness.detail} Configuration only; provider availability and generation are checked when you run.`);
-
-  if (draft.dirty) {
-    out.push(
-      pillsChanged
-        ? "Unsaved changes. Saving updates the pills in every open Paseo app."
-        : "Unsaved changes.",
-    );
-  } else if (draft.justSaved) {
-    out.push("Saved.");
-  }
-  return out;
-}
-
-/** Readiness line plus Save/Discard when dirty. */
-export function StatusBar({ theme, readiness, draft, pillsChanged, compact }: StatusBarProps) {
+/** Whether a rewrite can run with what is stored, and which parts are not stored yet. */
+export function StatusBar({ theme, readiness, problem, unsaved, compact }: StatusBarProps) {
+  const said =
+    readiness.kind === "blocked"
+      ? readiness.reason
+      : `${readiness.detail} Configuration only; provider availability and generation are checked when you run.`;
   return (
     <Notice
       theme={theme}
-      tone={tone(readiness, draft)}
-      title={title(readiness, draft)}
-      lines={lines(readiness, draft, pillsChanged)}
+      tone={problem === null ? TONE[readiness.kind] : "warning"}
+      title={readinessTitle(readiness)}
+      lines={[said, ...(problem === null ? [] : [problem]), ...(unsaved.length === 0 ? [] : [`Unsaved changes in ${unsaved.join(", ")}.`])]}
       compact={compact}
       testID="prompt-kit-status"
-      trailing={
-        draft.dirty ? (
-          <>
-            <Button
-              theme={theme}
-              label="Discard"
-              onPress={draft.discard}
-              disabled={draft.saving}
-              testID="prompt-kit-discard"
-            />
-            <Button
-              theme={theme}
-              label={draft.saving ? "Saving…" : "Save"}
-              variant="primary"
-              onPress={() => void draft.save()}
-              disabled={draft.saving || draft.problem !== null}
-              testID="prompt-kit-save"
-            />
-          </>
-        ) : undefined
-      }
     />
   );
 }

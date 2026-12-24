@@ -4,11 +4,11 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { SettingsAction, SettingsCard, SettingsSection, SettingsSelect } from "@getpaseo/plugin/client/ui";
 import { TextInput } from "@getpaseo/plugin/client/react-native";
 import type { ActionSummary } from "../../../shared/rpc.js";
-import type { PromptKitSettings } from "../../../shared/settings.js";
 import { ACTION_SAMPLES } from "../action-samples.js";
 import { formatPack, freeActionId, parseCustomAction, removeCustomAction, storeCustomAction } from "../custom-actions.js";
-import type { SettingsPatch } from "../draft.js";
+import type { PartDraft } from "../draft.js";
 import { Button } from "../ui/button.js";
+import type { SaveBarAt } from "../ui/save-bar.js";
 import { RADIUS, SPACE, textStyles } from "../ui/tokens.js";
 
 export interface CustomActionsSectionProps {
@@ -16,31 +16,45 @@ export interface CustomActionsSectionProps {
   children?: ReactNode;
   /** Null while the registry has not answered yet. */
   actions: readonly ActionSummary[] | null;
-  values: PromptKitSettings;
-  disabled: boolean;
-  onEditingChange?(editing: boolean): void;
-  patch(update: SettingsPatch): void;
+  draft: PartDraft;
+  bar: SaveBarAt;
 }
 
-type Editing = { id: string | null; text: string; error: string | null };
+interface Editing {
+  /** The stored prompt this text replaces; null for a new one. */
+  readonly id: string | null;
+  readonly text: string;
+  /** The id in the text, once the text is a prompt that can be stored. */
+  readonly packId: string | null;
+}
 
 const COPY_PREFIX = "copy:";
+const EDITOR = "editor";
 
-/** Custom actions as JSON: pick a sample or an existing action, edit, Apply. Save stores them. */
-export function CustomActionsSection({ theme, actions, values, disabled, patch, onEditingChange, children }: CustomActionsSectionProps) {
-  const [editing, setEditing] = useState<Editing | null>(null);
+/** Custom actions as JSON: pick a sample or an existing action, edit it, Save. */
+export function CustomActionsSection({ theme, actions, draft, bar, children }: CustomActionsSectionProps) {
+  const { values, dirty, saving, discards } = draft;
+  const [open, setEditing] = useState<Editing | null>(null);
+  // Once saved, the text belongs to the prompt it was stored as.
+  const saved = draft.row === EDITOR && !dirty;
+  const editing = open !== null && saved && open.packId !== null ? { ...open, id: open.packId } : open;
+  useEffect(() => setEditing(null), [discards]);
   useEffect(() => {
-    onEditingChange?.(editing !== null);
-    return () => onEditingChange?.(false);
-  }, [editing !== null, onEditingChange]);
-  useEffect(() => {
-    if (editing?.id && !values.customActions.some((pack) => pack.id === editing.id)) setEditing(null);
-  }, [values.customActions, editing?.id]);
+    if (!dirty && editing?.id != null && !values.customActions.some((pack) => pack.id === editing.id)) setEditing(null);
+  }, [values.customActions, editing?.id, dirty]);
   const text = useMemo(() => textStyles(theme), [theme]);
-  const busy = disabled || actions === null;
+  const busy = saving || actions === null;
 
   const takenIds = (except: string | null): Set<string> =>
     new Set((actions ?? []).map((action) => action.id).filter((id) => id !== except));
+
+  const write = (id: string | null, next: string) => {
+    if (actions === null) return;
+    const parsed = parseCustomAction(next, takenIds(id));
+    setEditing({ id, text: next, packId: parsed.ok ? parsed.pack.id : null });
+    if (parsed.ok) draft.replace(EDITOR, (current) => storeCustomAction(current, actions, parsed.pack, id), null);
+    else draft.replace(EDITOR, null, parsed.error);
+  };
 
   const startFrom = (choice: string) => {
     const copy = choice.startsWith(COPY_PREFIX)
@@ -48,40 +62,27 @@ export function CustomActionsSection({ theme, actions, values, disabled, patch, 
       : undefined;
     const base = copy ?? ACTION_SAMPLES.find((sample) => sample.key === choice)?.pack;
     if (base === undefined) return;
-    const pack = { ...base, id: freeActionId(base.id, takenIds(null)) };
-    setEditing({ id: null, text: formatPack(pack), error: null });
+    write(null, formatPack({ ...base, id: freeActionId(base.id, takenIds(null)) }));
   };
 
-  const apply = () => {
-    if (editing === null || actions === null) return;
-    const parsed = parseCustomAction(editing.text, takenIds(editing.id));
-    if (!parsed.ok) {
-      setEditing({ ...editing, error: parsed.error });
-      return;
-    }
-    const replacingId = editing.id;
-    patch((current) => storeCustomAction(current, actions, parsed.pack, replacingId));
-    setEditing(null);
-  };
-
-  const remove = () => {
-    if (editing?.id == null) return;
-    const id = editing.id;
-    patch((current) => removeCustomAction(current, id));
+  const remove = (id: string) => {
+    draft.replace(EDITOR, (current) => removeCustomAction(current, id), null);
     setEditing(null);
   };
 
   const startOptions = [
     ...ACTION_SAMPLES.map((sample) => ({ label: sample.label, value: sample.key })),
-    ...values.customActions.map((pack) => ({ label: `Copy of ${pack.title}`, value: `${COPY_PREFIX}${pack.id}` })),
+    ...values.customActions
+      .filter((pack) => pack.id !== editing?.packId)
+      .map((pack) => ({ label: `Copy of ${pack.title}`, value: `${COPY_PREFIX}${pack.id}` })),
   ];
 
   const box = {
-    minHeight: 280,
+    height: 280,
     padding: SPACE.md,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
-    borderColor: editing?.error ? theme.colors.statusDanger : theme.colors.border,
+    borderColor: editing !== null && dirty && draft.problem !== null ? theme.colors.statusDanger : theme.colors.border,
     backgroundColor: theme.colors.surface1,
     color: theme.colors.foreground,
     fontFamily: "monospace",
@@ -92,33 +93,35 @@ export function CustomActionsSection({ theme, actions, values, disabled, patch, 
   return (
     <SettingsSection
       title="Prompts"
-      info="Edit General directly without adding another prompt. Add a prompt for a separate action: edit its JSON, then Apply and Save. Core rules apply to every prompt."
+      info="Edit General directly without adding another prompt. Add a prompt for a separate action: edit its JSON, then Save. Core rules apply to every prompt."
     >
       <SettingsCard>
         {children}
-        {values.customActions.map((pack) => (
-          <SettingsAction
-            key={pack.id}
-            label={pack.title}
-            hint={`Custom · ${pack.description}`}
-            actionLabel="Edit"
-            disabled={busy || editing !== null}
-            onPress={() => setEditing({ id: pack.id, text: formatPack(pack), error: null })}
-          />
-        ))}
+        {values.customActions
+          .filter((pack) => editing === null || editing.id !== null || pack.id !== editing.packId)
+          .map((pack) => (
+            <SettingsAction
+              key={pack.id}
+              label={pack.title}
+              hint={`Custom · ${pack.description}`}
+              actionLabel="Edit"
+              disabled={busy || editing !== null || dirty}
+              onPress={() => setEditing({ id: pack.id, text: formatPack(pack), packId: pack.id })}
+            />
+          ))}
         {editing === null ? (
           <SettingsAction
             label="Add prompt"
             hint="Opens a sample to edit."
             actionLabel="Add"
-            disabled={busy}
+            disabled={busy || dirty}
             onPress={() => startFrom(ACTION_SAMPLES[0]!.key)}
             testID="prompt-kit-custom-add"
           />
         ) : editing.id === null ? (
           <SettingsSelect
             label="Start from"
-            hint="Replaces the JSON below."
+            hint="Not saved yet. A sample replaces the JSON below."
             value=""
             options={[{ label: "Choose a sample…", value: "" }, ...startOptions]}
             onValueChange={(choice) => {
@@ -134,7 +137,7 @@ export function CustomActionsSection({ theme, actions, values, disabled, patch, 
           <TextInput
             multiline
             value={editing.text}
-            onChangeText={(next) => setEditing({ ...editing, text: next, error: null })}
+            onChangeText={(next) => write(editing.id, next)}
             autoCapitalize="none"
             autoCorrect={false}
             spellCheck={false}
@@ -142,31 +145,19 @@ export function CustomActionsSection({ theme, actions, values, disabled, patch, 
             style={box}
             testID="prompt-kit-custom-json"
           />
-          {editing.error !== null ? (
-            <Text style={text.danger} testID="prompt-kit-custom-error">
-              {editing.error}
-            </Text>
-          ) : (
-            <Text style={text.muted}>
-              Apply checks the JSON and adds it to the unsaved changes; Save stores it.
-            </Text>
+          {bar(EDITOR)}
+          {dirty && editing.id === null ? null : (
+            <View style={{ flexDirection: "row", gap: SPACE.md }}>
+              {editing.id !== null ? (
+                <Button theme={theme} label="Delete" onPress={() => remove(editing.id!)} disabled={busy} testID="prompt-kit-custom-delete" />
+              ) : null}
+              <View style={{ flex: 1 }} />
+              {dirty ? null : <Button theme={theme} label="Close editor" onPress={() => setEditing(null)} testID="prompt-kit-custom-close" />}
+            </View>
           )}
-          <View style={{ flexDirection: "row", gap: SPACE.md }}>
-            {editing.id !== null ? (
-              <Button theme={theme} label="Delete" onPress={remove} disabled={busy} testID="prompt-kit-custom-delete" />
-            ) : null}
-            <View style={{ flex: 1 }} />
-            <Button theme={theme} label="Cancel" onPress={() => setEditing(null)} testID="prompt-kit-custom-cancel" />
-            <Button
-              theme={theme}
-              label="Apply"
-              variant="primary"
-              onPress={apply}
-              disabled={busy}
-              testID="prompt-kit-custom-apply"
-            />
-          </View>
         </View>
+      ) : draft.row === EDITOR ? (
+        <View style={{ marginTop: SPACE.md }}>{bar(EDITOR)}</View>
       ) : null}
     </SettingsSection>
   );

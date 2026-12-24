@@ -115,7 +115,9 @@ path) a line in the status bar.
 2. If the field decides whether rewrite can run: update `client/settings/selection.ts` (what
    the status bar says) and `server/model-resolver/resolver.ts` — both sides must reject for
    the same reason.
-3. UI:
+3. UI. First decide how it is saved: a choice that alone cannot leave a half-made setup (a switch, one
+   pick from a list) goes through `document.choose` and is stored at once; anything typed or set up in
+   steps belongs to a part in `DRAFTED` (`client/settings/draft.ts`) and waits for its Save.
    - A field that belongs to an existing section → add a row to that section.
    - A new group → create `client/settings/sections/<name>-section.tsx` following
      `docs/templates/settings-section.template.tsx.md`, then mount it in
@@ -126,12 +128,12 @@ path) a line in the status bar.
 4. A value with bounds → `client/settings/validation.ts` (`findSaveProblem`) so Save is blocked
    with a clear sentence, instead of a schema error from the host.
 5. Test: `tests/unit/settings.test.ts` (default + bounds), `tests/unit/settings-validation.test.ts`,
-   `tests/jsdom/settings-screen.test.tsx` (row shows at the right time, Save sends the right
-   value).
+   `tests/jsdom/settings-screen.test.tsx` (row shows at the right time) and
+   `tests/jsdom/settings-save.test.tsx` (what is stored, and when).
 6. `docs/SETTINGS.md`: one line for the new field.
 
 UI primitives: use the host kit (`SettingsSection/Card/Row/Switch/Select/Input/Action`) for
-every row; `client/settings/ui/` holds only `Button`, `Notice`, `StatusBar` for what sits
+every row; `client/settings/ui/` holds only `Button`, `Notice`, `SplitSelect`, `StatusBar` and the save bar for what sits
 outside a row. Don't add a bare `Text` to a section — put the words in a row's `hint`/`error` or a
 section's `info`.
 

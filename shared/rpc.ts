@@ -137,7 +137,7 @@ export const rejectedPackSchema = z.object({
 });
 
 /**
- * The registry for the settings screen's unsaved draft, with no switches applied: a pure
+ * The registry for the settings screen, with no switches applied: a pure
  * function of the bundled packs plus the `customActions` it is given.
  */
 export const actionsListRpc = defineRpc({

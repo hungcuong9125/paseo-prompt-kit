@@ -166,13 +166,13 @@ export const LISTING: Readonly<Record<string, ListingPicture>> = {
     },
   },
   prompts: {
+    values: { actionEnabled: { "review-work": true } },
     view: (
       <Banner title={<>A prompt<br />for each<br />kind of ask.</>} text="Five are ready to switch on. Edit them, or add your own.">
         <SettingsPage />
       </Banner>
     ),
-    async act(press) {
-      await press('[role="switch"][aria-label="Review"]');
+    async act() {
       scrollTo("Actions");
     },
   },
