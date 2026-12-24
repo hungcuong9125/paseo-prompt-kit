@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useComposer, type PluginComposer, type PluginComposerItemProps } from "@getpaseo/plugin/client";
 import { Action, Modal, useToast } from "@getpaseo/plugin/client/ui";
 import { PLUGIN_ICON } from "../icon.js";
@@ -10,7 +10,7 @@ import type { Seat } from "../rewrite/rewrites.js";
 import { seconds, useWait, type Wait } from "../rewrite/timing.js";
 import { useClearedJob } from "../rewrite/use-cleared-job.js";
 import { useOnScreen } from "../rewrite/use-on-screen.js";
-import { stateIcons } from "../state-icons.js";
+import { useStateIcons } from "../state-icons.js";
 import { movedOn, type DraftContext } from "./draft-seats.js";
 import { DraftRow } from "./draft-row.js";
 
@@ -94,8 +94,7 @@ export function createDraftItem(client: PromptKitClient) {
     const offered = useSyncExternalStore(choices.subscribe, choices.get);
     const wait = useWait(job?.phase === "running" ? job : null, habits.usualMs());
     const toast = useToast();
-    const { accent, statusWarning } = theme.colors;
-    const icons = useMemo(() => stateIcons({ accent, warning: statusWarning }), [accent, statusWarning]);
+    const icons = useStateIcons(theme);
     const [open, setOpen] = useState<"chooser" | "job" | null>(null);
     useMemory(memory, host.id);
 

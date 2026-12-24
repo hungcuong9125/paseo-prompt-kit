@@ -12,12 +12,11 @@ import {
 } from "@getpaseo/plugin/client/host";
 import contributeClient from "../../index.client.js";
 import { startDaemon, type DaemonOptions } from "./fake-daemon.js";
-import { appState, toastCalls } from "./mocks.js";
+import { appState, theme, toastCalls } from "./mocks.js";
 
 type JsonValue = Parameters<PluginComposer["setMetadata"]>[0][string];
 
 const WORKSPACE = "ws-1";
-const theme = { colors: new Proxy({}, { get: () => "#888" }) };
 const UNSET = { provider: null, model: null, thinking: null, metadata: {} };
 
 type AnyComponent = ComponentType<Record<string, unknown>>;
@@ -151,7 +150,7 @@ export async function openPaseo(options: DaemonOptions & { desktop?: boolean; ho
     const plain = ({ id, Component }: Item) => <Component key={id} {...shared} />;
     return (
       <>
-        {composer.context === "new-workspace" ? items.newWorkspace.map(plain) : null}
+        {composer.context === "new-workspace" ? <div data-setup="">{items.newWorkspace.map(plain)}</div> : null}
         <PluginComposerProvider composer={composer}>
           {controls ? <div data-controls="">{items.controls.map(plain)}</div> : null}
         </PluginComposerProvider>
@@ -273,6 +272,13 @@ export async function openPaseo(options: DaemonOptions & { desktop?: boolean; ho
       const lines = Array.from(button.querySelectorAll("span"), (line) => line.textContent);
       return `${lines.length > 0 ? lines.join(": ") : nameOf(button)}${button.disabled ? " (off)" : ""}`;
     },
+    /** The colours behind the spinners in sight on this screen, outside any sheet of PromptKit's. */
+    spinners: () =>
+      Array.from(container.querySelectorAll<HTMLElement>(`[data-screen="${onScreen}"] [data-spinner]`))
+        .filter((spinner) => spinner.closest("[data-sheet]") === null)
+        .map((spinner) => spinner.parentElement!.style.backgroundColor),
+    /** What PromptKit says among the New workspace screen's fields. */
+    setup: () => container.querySelector(`[data-screen="${onScreen}"] [data-setup]`)?.textContent ?? "",
     pressControl: () => click([control()!], nameOf(control()!)),
     /** Everything the open sheet says, or null. */
     sheet: () => container.querySelector(`[data-screen="${onScreen}"] [data-sheet]`)?.textContent?.replace("Close sheet", "") ?? null,

@@ -86,6 +86,7 @@ client/                          The app-side contribution
     draft-row.tsx                  How that entry looks in a phone's Agent settings.
     draft-seats.ts                 Which rewrite belongs to which Composer: by a note in the draft's metadata, after a restart by exact text.
     new-workspace-tip.tsx          Says once per phone where the entry is.
+    new-workspace-running.tsx      Says on a phone's New workspace screen that a rewrite runs.
   prompt-kit-client.ts           What all of these share.
   looking.ts                     Whether someone has this app in front of them.
   presence.ts                    Which Composers and panels are on screen.

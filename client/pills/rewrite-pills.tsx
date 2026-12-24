@@ -15,7 +15,7 @@ import { seconds, useWait, type Wait } from "../rewrite/timing.js";
 import { useClearedJob } from "../rewrite/use-cleared-job.js";
 import { useOnScreen } from "../rewrite/use-on-screen.js";
 import { useStop } from "../rewrite/use-stop.js";
-import { stateIcons } from "../state-icons.js";
+import { useStateIcons } from "../state-icons.js";
 
 function waitLabel(wait: Wait): string {
   if (wait.unreachable) return "Waiting for Paseo";
@@ -59,8 +59,7 @@ export function createRewritePills(client: PromptKitClient) {
     const offered = useSyncExternalStore(choices.subscribe, choices.get);
     const prompt = useComposers({ agentId })[0]?.prompt ?? null;
     const job = asItStands(kept, prompt);
-    const { accent, statusWarning } = theme.colors;
-    const icons = useMemo(() => stateIcons({ accent, warning: statusWarning }), [accent, statusWarning]);
+    const icons = useStateIcons(theme);
     const seat = useMemo<Seat>(() => ({ id: agentId, agentId, workspaceId }), [agentId, workspaceId]);
     const panels = useMemo(() => panelsFor(client, seat, agentId), [seat, agentId]);
     const wait = useWait(job?.phase === "running" ? job : null, habits.usualMs());

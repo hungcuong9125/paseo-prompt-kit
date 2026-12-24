@@ -1,4 +1,5 @@
-import { createElement, useState, type ReactNode } from "react";
+import { createElement, useState, type ComponentType, type ReactNode } from "react";
+import type { PluginIconProps, PluginTheme } from "@getpaseo/plugin";
 
 /**
  * Resolves the React Native style shorthands the host's primitives accept.
@@ -44,6 +45,23 @@ function domProps(props: Record<string, unknown>): Record<string, unknown> {
  */
 export const appState = { currentState: "active" };
 
+/** Paseo's default dark theme. */
+export const theme: PluginTheme = {
+  colors: {
+    surface0: "#181b1a",
+    surface1: "#1e2120",
+    surface2: "#272a29",
+    border: "#2c302f",
+    foreground: "#fafafa",
+    foregroundMuted: "#a1a5a4",
+    accent: "#20744a",
+    accentForeground: "#ffffff",
+    statusSuccess: "#6cb17b",
+    statusWarning: "#c09664",
+    statusDanger: "#d8847b",
+  },
+};
+
 export const reactNativeMock = {
   AppState: appState,
   Text: ({ children, ...props }: { children?: ReactNode } & Record<string, unknown>) =>
@@ -57,7 +75,7 @@ export const reactNativeMock = {
     ...props
   }: { children?: ReactNode; onPress?: () => void; disabled?: boolean } & Record<string, unknown>) =>
     createElement("button", { ...domProps(props), onClick: onPress, disabled }, children),
-  ActivityIndicator: () => createElement("i", { "data-spinner": "" }),
+  ActivityIndicator: ({ color }: { color?: string }) => createElement("i", { "data-spinner": "", style: { color } }),
   StyleSheet: { create: (styles: unknown) => styles, flatten: (style: unknown) => style },
 };
 
@@ -83,9 +101,16 @@ const toast = {
   error: (message: string) => void toastCalls.push({ kind: "error", message }),
 };
 
+/** A control's icon as Paseo draws it: a component of the plugin's own is handed Paseo's muted colour. */
+function drawIcon(icon: unknown): ReactNode {
+  return typeof icon === "function"
+    ? createElement(icon as ComponentType<PluginIconProps>, { size: 14, color: theme.colors.foregroundMuted })
+    : createElement("i", { "data-icon": icon });
+}
+
 /** Paseo's pill: disabled while a returned promise is pending, and its rejection becomes a toast. */
 function ComposerPill({
-  icon: PillIcon,
+  icon,
   label,
   title,
   disabled = false,
@@ -113,9 +138,7 @@ function ComposerPill({
   return createElement(
     "button",
     { "data-pill": "", title: title ?? label, disabled: disabled || pending, onClick: press },
-    typeof PillIcon === "function"
-      ? createElement(PillIcon as (props: { size: number; color: string }) => ReactNode, { size: 14, color: "#999" })
-      : createElement("i", { "data-icon": PillIcon }),
+    drawIcon(icon),
     createElement("span", null, label),
   );
 }
@@ -137,9 +160,9 @@ function Modal({
 Modal.Content = ({ children }: { children: ReactNode }) => createElement("div", null, children);
 
 /** Paseo's icon button in a desktop Composer; a rejected press becomes a toast. */
-function Action({ title, disabled, onPress }: { title: string; disabled?: boolean; onPress(): Promise<void> }) {
+function Action({ title, icon, disabled, onPress }: { title: string; icon: unknown; disabled?: boolean; onPress(): Promise<void> }) {
   const press = () => void Promise.resolve(onPress()).catch((error: Error) => toast.error(error.message));
-  return createElement("button", { title, disabled, onClick: press });
+  return createElement("button", { title, disabled, onClick: press }, drawIcon(icon));
 }
 
 export const pluginUiMock = {
