@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.1 - 2026-12-25
+
+A new page in Paseo's plugin directory. The plugin works the same as 0.9.0.
+
+- PromptKit has an icon, four pictures drawn from its own screens, and an overview that describes
+  the current version instead of the removed `/rewrite` command.
+
 ## 0.9.0 - 2026-12-24
 
 This version rewrites in place on phone, desktop and web through Paseo's own Composer. It needs

@@ -13,7 +13,8 @@ Architecture and module boundaries: `docs/CORE.md`. Overview of every extension 
 
 The pictures of screens in the README, `docs/SETTINGS.md` and the changelog are drawn from the plugin's own code: after a change to a
 screen, run `node docs/pictures/render.mjs <path to Chromium>` and look at every file it writes.
-What each picture shows is in `docs/pictures/shots.tsx`; use invented text only. A folder named
+What each picture shows is in `docs/pictures/shots.tsx`; use invented text only. The icon and banners of the
+plugin directory page are in `docs/pictures/listing.tsx`; copy a new icon to `assets/icon.png`. A folder named
 after a version holds the pictures of that version's changelog and is not drawn again.
 
 After any change: `npm run gate` green, then `paseo plugin reload prompt-kit` and check on a

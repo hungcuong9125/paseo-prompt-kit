@@ -1,8 +1,8 @@
 {
   "name": "paseo-prompt-kit",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "license": "MIT",
-  "description": "PromptKit - rewrite and transform prompts directly from the Paseo composer.",
+  "description": "Rewrite a rough draft into a clear message before you send it to your agent, in your own words.",
   "keywords": [
     "paseo",
     "paseo-plugin",
@@ -22,6 +22,8 @@
   "type": "module",
   "files": [
     "paseo-plugin.json",
+    "OVERVIEW.md",
+    "assets/",
     "index.client.ts",
     "index.client.tsx",
     "index.server.ts",

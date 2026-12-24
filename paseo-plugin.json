@@ -1,5 +1,14 @@
 {
   "id": "prompt-kit",
+  "name": "PromptKit",
+  "description": "Rewrite a rough draft into a clear message before you send it to your agent, in your own words.",
+  "icon": "assets/icon.png",
+  "media": [
+    "https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/listing/cover.png",
+    "https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/listing/both-versions.png",
+    "https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/listing/prompts.png",
+    "https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/listing/models.png"
+  ],
   "requirements": {
     "paseo": ">=0.21.2"
   }
