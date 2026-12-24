@@ -4,11 +4,16 @@ import { enabledActionsWatch, type ActionChoice } from "../../shared/rpc.js";
 const ASK_AGAIN_MS = 5_000;
 
 export type Choices =
-  | { readonly status: "ready"; readonly actions: readonly ActionChoice[]; readonly needsModel: boolean }
+  | {
+      readonly status: "ready";
+      readonly actions: readonly ActionChoice[];
+      readonly needsModel: boolean;
+      readonly runningEffect: boolean;
+    }
   /** Nothing has been read yet; `reason` says why. */
   | { readonly status: "unknown"; readonly reason: string };
 
-/** The enabled actions as last read. A failed read never takes a known list away. */
+/** The choices made in Settings, as last read. A failed read never takes known ones away. */
 export interface ChoicesSource {
   get(): Choices;
   subscribe(listener: () => void): () => void;

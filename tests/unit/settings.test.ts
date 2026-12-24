@@ -23,10 +23,38 @@ describe("prompt kit settings", () => {
       secretsDir: null,
       timeoutMs: 25_000,
       debugLog: false,
+      runningEffect: true,
       actionEnabled: {},
       actionOverrides: {},
       outputLanguage: "source",
     });
+  });
+
+  it("loads a document saved before the running effect could be switched, unchanged and with the effect on", async () => {
+    const saved = {
+      modelMode: "dedicated",
+      transport: "api",
+      dedicatedProvider: "claude",
+      dedicatedModel: "example-model",
+      dedicatedThinkingOptionId: "high",
+      providerCli: { gateway: "opencode" },
+      apiEndpoints: [
+        { id: "local", label: "Local", protocol: "openai", baseUrl: "http://localhost:9/v1", keySource: "env", apiKeyEnv: "LOCAL_KEY", accountIdVar: "", models: ["example-small"] },
+      ],
+      apiEndpointId: "local",
+      apiModel: "example-small",
+      apiEndpointByProvider: { opencode: "local" },
+      secretsDir: "~/keys",
+      timeoutMs: 20_000,
+      debugLog: true,
+      actionEnabled: { general: false, "my-own": true },
+      customActions: [
+        { schemaVersion: 1, id: "my-own", version: 3, title: "Mine", description: "My own prompt.", icon: "Star", enabledByDefault: true, context: { mode: "prompt-only" }, output: { mode: "replace-composer" }, system: "Be brief.", task: "Rewrite the draft." },
+      ],
+      actionOverrides: { general: { system: "Keep my jokes.", task: "Tidy up the draft." } },
+      outputLanguage: "vi",
+    };
+    expect(await promptKitSettingsSchema.parseAsync(saved)).toEqual({ ...saved, runningEffect: true });
   });
 
   it("maps a provider id to a CLI family, defaulting to none", async () => {

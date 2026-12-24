@@ -6,6 +6,7 @@ import { enabledActions, type PromptKitClient } from "../prompt-kit-client.js";
 import { asItStands } from "../rewrite/job.js";
 import type { Seat } from "../rewrite/rewrites.js";
 import { useStop } from "../rewrite/use-stop.js";
+import { useRunningLook } from "../running/running-look.js";
 import { Chooser } from "./chooser.js";
 import { Failure } from "./failure.js";
 import { Button, EDGE, Heading, Note, WithFooter } from "./parts.js";
@@ -35,6 +36,7 @@ export function Panel({ client, theme, compact, seat, prompt, opensOn, carriesWa
   const [choosing, choose] = useState(opensOn === "chooser");
   const toast = useToast();
   const stop = useStop(client, seat.id);
+  const look = useRunningLook(client, theme);
   const actions = enabledActions(client);
 
   useLayoutEffect(() => watched.enter(seat.id), [watched, seat.id]);
@@ -80,6 +82,7 @@ export function Panel({ client, theme, compact, seat, prompt, opensOn, carriesWa
       return (
         <Waiting
           theme={theme}
+          look={look}
           compact={compact}
           job={job}
           actionTitle={actions.find(({ id }) => id === job.actionId)?.title ?? ""}

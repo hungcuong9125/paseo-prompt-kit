@@ -18,6 +18,8 @@ export interface DraftSeats {
   hold(composer: PluginComposer, seatId: string): Promise<void>;
   /** After the app was closed the note is gone: a seat of an earlier run is known by its exact text alone. */
   find(context: DraftContext, prompt: string): string | null;
+  /** Whether a rewrite runs for any Composer there. */
+  running(context: DraftContext): boolean;
 }
 
 export function createDraftSeats(rewrites: Rewrites): DraftSeats {
@@ -45,6 +47,7 @@ export function createDraftSeats(rewrites: Rewrites): DraftSeats {
       );
       return seats.at(-1)?.[0] ?? null;
     },
+    running: (context) => rewrites.entries().some(([id, { phase }]) => id.startsWith(`${context}/`) && phase === "running"),
   };
 }
 

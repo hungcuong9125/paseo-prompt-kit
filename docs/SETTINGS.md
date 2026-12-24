@@ -16,7 +16,8 @@ The screen reads top to bottom in setup order:
    **Add prompt** creates an optional additional action, written as action-pack JSON. It opens a sample (Blank template, Find the cause, Plan first, Testable requirements, Handoff note, or a copy of one of yours); change the id, title and instructions, press **Apply** to check the JSON, then **Save**. Apply or cancel the prompt you are editing before saving other settings. Prompts you added are never deleted or merged into General by themselves.
 3. **Rewrite engine** — Transport, Model source (Provider CLI only) and Output language. Every other section appears only when these need it.
 4. **Dedicated model** (Provider CLI with Dedicated model) or **API endpoint** (Direct API).
-5. **Advanced** (collapsed) — timeout, debug log and the two per-provider overrides.
+5. **Appearance** — one switch, **Highlight a running rewrite**, on by default. See [Appearance](#appearance).
+6. **Advanced** (collapsed) — timeout, debug log and the two per-provider overrides.
 
 ## Prompt samples
 
@@ -74,6 +75,12 @@ On `Direct API`, an agent whose provider is mapped under **Advanced → Endpoint
 Choose an endpoint — presets and your saved custom endpoints are listed A–Z (Anthropic, Cloudflare Workers AI, Google Gemini, Groq, Local server, OpenAI, OpenRouter), with **Custom endpoint…** last — fill in the base URL, pick a **Key source** (see [API keys](API-KEYS.md)), and press **Test**. A successful test fills the **Model** list from the endpoint; the rewrite refuses a model outside that list. When a list has more than 8 models, a **Filter models** row above Model narrows the dropdown by name or id; the saved model always stays in it. Save is blocked while the endpoint cannot work (for example an empty base URL), with the reason in the status bar. Endpoint IDs must be unique across the settings draft: the pre-save check rejects duplicates so endpoint selections and provider mappings cannot become ambiguous.
 
 ![The Rewrite engine and API endpoint sections on Direct API with the Google Gemini endpoint: base URL, key source, key variable, connection test and model](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/settings-direct-api.png)
+
+## Appearance
+
+`Highlight a running rewrite` (on by default): while a rewrite runs, its pill or button is green and a soft light passes over it, until the rewrite is done, fails or is stopped. The same goes for the entry in the phone's model sheet, **Rewriting…** on the phone's New workspace screen, and the panel that shows the wait. On a device that asks for less motion the green stays and the light stands still.
+
+Switched off, a running rewrite looks like the other pills, in grey with a small spinner, and **Rewriting…** is plain text. Saving changes every open Paseo app at once, also while a rewrite runs. After Paseo starts, a running rewrite is grey until PromptKit has read this setting. If the settings can't be read later on, the last choice it read stays.
 
 ## Advanced
 

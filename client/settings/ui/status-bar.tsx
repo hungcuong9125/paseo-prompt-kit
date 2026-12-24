@@ -9,8 +9,8 @@ export interface StatusBarProps {
   theme: PluginTheme;
   readiness: Readiness;
   draft: SettingsDraft;
-  /** True when the draft changes which actions the pills offer. */
-  actionsChanged: boolean;
+  /** True when the draft changes what the pills offer or how they look. */
+  pillsChanged: boolean;
   compact: boolean;
 }
 
@@ -34,7 +34,7 @@ function title(readiness: Readiness, draft: SettingsDraft): string {
   }
 }
 
-function lines(readiness: Readiness, draft: SettingsDraft, actionsChanged: boolean): string[] {
+function lines(readiness: Readiness, draft: SettingsDraft, pillsChanged: boolean): string[] {
   const out: string[] = [];
   if (draft.problem !== null) out.push(draft.problem);
   else if (draft.saveError !== null) out.push(draft.saveError);
@@ -43,7 +43,7 @@ function lines(readiness: Readiness, draft: SettingsDraft, actionsChanged: boole
 
   if (draft.dirty) {
     out.push(
-      actionsChanged
+      pillsChanged
         ? "Unsaved changes. Saving updates the pills in every open Paseo app."
         : "Unsaved changes.",
     );
@@ -54,13 +54,13 @@ function lines(readiness: Readiness, draft: SettingsDraft, actionsChanged: boole
 }
 
 /** Readiness line plus Save/Discard when dirty. */
-export function StatusBar({ theme, readiness, draft, actionsChanged, compact }: StatusBarProps) {
+export function StatusBar({ theme, readiness, draft, pillsChanged, compact }: StatusBarProps) {
   return (
     <Notice
       theme={theme}
       tone={tone(readiness, draft)}
       title={title(readiness, draft)}
-      lines={lines(readiness, draft, actionsChanged)}
+      lines={lines(readiness, draft, pillsChanged)}
       compact={compact}
       testID="prompt-kit-status"
       trailing={

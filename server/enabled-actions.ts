@@ -11,6 +11,7 @@ function choices(stored: SettingsRead): EnabledActions {
   return {
     status: "ready",
     needsModel: takesComposerModel(stored.values),
+    runningEffect: stored.values.runningEffect,
     actions: enabledActions(actions, stored.values).map(({ id, title, description, icon }) => ({
       id,
       title,
@@ -20,7 +21,7 @@ function choices(stored: SettingsRead): EnabledActions {
   };
 }
 
-/** Keeps every open Paseo client told which actions are enabled. */
+/** Keeps every open Paseo client told which actions are enabled, and whether a running one is highlighted. */
 export function serveEnabledActions(server: PluginServerContext, settings: StoredSettings): void {
   server.handle(enabledActionsWatch, async (_input, { push }) => {
     let changed = false;

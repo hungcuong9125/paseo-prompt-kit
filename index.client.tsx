@@ -1,6 +1,7 @@
 import type { PluginClientContext } from "@getpaseo/plugin/client";
 import { createDraftItem } from "./client/draft/draft-item.js";
 import { createDraftSeats } from "./client/draft/draft-seats.js";
+import { createNewWorkspaceRunning } from "./client/draft/new-workspace-running.js";
 import { createNewWorkspaceTip } from "./client/draft/new-workspace-tip.js";
 import { PLUGIN_ICON } from "./client/icon.js";
 import { createRewritePills } from "./client/pills/rewrite-pills.js";
@@ -42,6 +43,7 @@ export default function contribute(client: PluginClientContext): () => void {
     client.addComposerPillItem({ id: "rewrite", title: "PromptKit", Component: createRewritePills(shared) }),
     client.addComposerItem({ id: "rewrite", Component: createDraftItem(shared) }),
     client.addNewWorkspaceItem({ id: "tip", Component: createNewWorkspaceTip(shared) }),
+    client.addNewWorkspaceItem({ id: "running", Component: createNewWorkspaceRunning(shared) }),
     client.addSettingsScreen({
       id: "prompt-kit",
       title: "Settings",
