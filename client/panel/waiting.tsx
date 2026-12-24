@@ -21,14 +21,20 @@ function Rail({
 }: PartProps & { look: RunningLook | null; waitedMs: number; usualMs: number | null; limitMs: number }) {
   const { accent, border, foreground, foregroundMuted } = theme.colors;
   const usual = usualMs !== null && usualMs < limitMs ? usualMs : null;
+  const passed = Math.min(waitedMs, limitMs);
   const caption = { color: foregroundMuted, fontSize: 12, lineHeight: 18 };
   return (
     <View>
       <View style={{ height: 6, marginTop: 14, marginBottom: 8, borderRadius: 3, backgroundColor: border }}>
         <View
-          style={{ height: 6, borderRadius: 3, overflow: "hidden", backgroundColor: look?.border ?? accent, width: percent(waitedMs, limitMs) }}
+          style={{ height: 6, borderRadius: 3, overflow: "hidden", backgroundColor: look?.border ?? accent, width: percent(passed, limitMs) }}
         >
-          {look === null ? null : <PassingLight color={ON_BAR} />}
+          {look === null ? null : (
+            // As long as the whole rail, so that the light passes as fast on a short green part as on a long one.
+            <View style={{ height: 6, width: `${(limitMs / passed) * 100}%` }}>
+              <PassingLight color={ON_BAR} />
+            </View>
+          )}
         </View>
         {usual === null ? null : (
           <View

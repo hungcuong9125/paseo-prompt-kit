@@ -26,7 +26,7 @@ export function RunningFace({ theme, look, label, style }: RunningFaceProps & { 
         borderWidth: 1,
         borderRadius: 16,
         borderColor: look.border,
-        backgroundColor: theme.colors.surface1,
+        backgroundColor: look.surface,
         ...style,
       }}
     >

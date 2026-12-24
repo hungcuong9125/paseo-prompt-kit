@@ -284,20 +284,16 @@ describe("the light", () => {
     expect(app.moving()).toHaveLength(1);
   });
 
-  it("is moved by the phone's native driver, and rests while Paseo hides its screen without closing it", async () => {
+  it("is moved by the phone's native driver until its screen is closed", async () => {
     app = await openPaseo();
     await app.type(DRAFT);
     await app.press("Rewrite");
-    expect(app.moving()).toEqual(["native driver"]);
-    await app.changeDevice({ width: 0 });
-    expect(app.moving()).toEqual([]);
-    await app.changeDevice({ width: 120 });
     expect(app.moving()).toEqual(["native driver"]);
     await app.leave();
     expect(app.moving()).toEqual([]);
   });
 
-  it("is moved by the browser on a desktop, and rests in a hidden tab", async () => {
+  it("is moved by the browser on a desktop, and rests in a hidden tab or without a width", async () => {
     app = await openPaseo({ desktop: true });
     await app.type(DRAFT);
     await app.press("Rewrite");
@@ -305,6 +301,10 @@ describe("the light", () => {
     await app.open("agent-2");
     expect(app.moving()).toEqual([]);
     await app.open("agent-1");
+    expect(app.moving()).toEqual(["browser"]);
+    await app.changeDevice({ width: 0 });
+    expect(app.moving()).toEqual([]);
+    await app.changeDevice({ width: 120 });
     expect(app.moving()).toEqual(["browser"]);
   });
 });

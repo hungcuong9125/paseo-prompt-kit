@@ -66,7 +66,7 @@ export const theme: PluginTheme = {
 export const device = {
   os: "ios" as "ios" | "web",
   reducedMotion: false,
-  /** The width every view is given; 0 while Paseo keeps a screen mounted but hidden. */
+  /** The width every view is given; 0 in a browser while Paseo keeps a screen mounted but hidden. */
   width: 120,
   /** What moves now, and what moves it. */
   moving: new Set<"native driver" | "script" | "browser">(),

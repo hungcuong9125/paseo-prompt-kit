@@ -2,9 +2,12 @@ import { useLayoutEffect, useRef, useState } from "react";
 import { Animated, Easing, Platform, View } from "react-native";
 import { useReducedMotion } from "./use-reduced-motion.js";
 
-const ROUND_MS = 3_400;
+const ROUND_MS = 1_500;
 /** The part of a round in which the light crosses; for the rest it is out of sight. */
-const CROSSING = 0.9;
+const CROSSING = 0.85;
+/** The light's width: a share of its parent's, up to so many pixels. */
+const SHARE = 0.75;
+const WIDEST = 180;
 /** The light in the middle, where it stays for a person who wants less motion. */
 const MIDDLE = CROSSING / 2;
 
@@ -18,11 +21,12 @@ const FILL = { position: "absolute", top: 0, right: 0, bottom: 0, left: 0 } as c
 
 /** React Native Web renders a component for every frame of `Animated`; the browser's own animation needs no script. */
 function crossInBrowser(element: Element): () => void {
+  const away = `50% + min(${SHARE * 50}%, ${WIDEST / 2}px)`;
   const animation = element.animate(
     [
-      { transform: "translateX(-100%)", offset: 0 },
-      { transform: "translateX(100%)", offset: CROSSING },
-      { transform: "translateX(100%)", offset: 1 },
+      { transform: `translateX(calc(-1 * (${away})))`, offset: 0 },
+      { transform: `translateX(calc(${away}))`, offset: CROSSING },
+      { transform: `translateX(calc(${away}))`, offset: 1 },
     ],
     { duration: ROUND_MS, iterations: Number.POSITIVE_INFINITY },
   );
@@ -44,11 +48,13 @@ function crossOnDevice(at: Animated.Value): () => void {
 /** A soft light that crosses its parent from left to right, over and over. */
 export function PassingLight({ color }: { color: string }) {
   const reduced = useReducedMotion();
-  // Paseo keeps screens it hides mounted, without a size.
+  // A browser gives a screen that Paseo hides no width; a phone reports nothing, and the light goes on there.
   const [width, setWidth] = useState(0);
   const at = useRef(new Animated.Value(MIDDLE)).current;
   const mover = useRef<View>(null);
   const moves = reduced === false && width > 0;
+  /** How far from the middle it is just out of sight, so that it is in sight equally long on any width. */
+  const away = (width + Math.min(SHARE * width, WIDEST)) / 2;
 
   useLayoutEffect(() => {
     if (!moves) return;
@@ -66,11 +72,11 @@ export function PassingLight({ color }: { color: string }) {
             ...FILL,
             alignItems: "center",
             transform: [
-              { translateX: at.interpolate({ inputRange: [0, CROSSING, 1], outputRange: [-width, width, width] }) },
+              { translateX: at.interpolate({ inputRange: [0, CROSSING, 1], outputRange: [-away, away, away] }) },
             ],
           }}
         >
-          <View style={{ width: "75%", maxWidth: 180, height: "100%" }}>
+          <View style={{ width: `${SHARE * 100}%`, maxWidth: WIDEST, height: "100%" }}>
             {SHARES.map((share) => (
               <View
                 key={share}
