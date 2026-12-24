@@ -138,14 +138,8 @@ export function createRewritePills(client: PromptKitClient) {
         </>
       );
     }
-    if (job.why === "cleared") {
-      return (
-        <>
-          {rewrite}
-          {read("Last rewrite")}
-        </>
-      );
-    }
+    // The last rewrite belongs to a prompt that was sent; it is offered while the Composer is empty.
+    if (job.why === "cleared") return rewrite;
     return <ComposerPill key="state" icon={icons.Dot} label="Rewrite ready" onPress={() => openPopover(panels.job)} />;
   };
 }

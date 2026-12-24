@@ -12,8 +12,8 @@ This version rewrites in place on phone, desktop and web through Paseo's own Com
 - **Rewrite the first prompt** of a new agent tab or a new workspace, before there is an agent.
   The rewrite is offered only at the prompt it was made from.
 - **Read** shows a long rewrite and its original at reading size, one tab each. **Last rewrite**
-  keeps both within reach after you send to a running agent. The bin there deletes both, and the
-  pill goes away; the text in the Composer stays.
+  keeps both within reach after you send to a running agent, until you write the next prompt. The
+  bin there deletes both, and the pill goes away; the text in the Composer stays.
 - **Write on after a rewrite and rewrite it all.** **Rewrite** comes back as soon as you change the
   text, and takes everything in the Composer. **Undo** gives back the text from before the press.
 - **A rewrite outlives the screen it was started on.** Open another agent, lose the connection or

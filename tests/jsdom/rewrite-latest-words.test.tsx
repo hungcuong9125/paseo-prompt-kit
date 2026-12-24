@@ -131,9 +131,16 @@ describe("the last rewrite of a prompt that was sent", () => {
     await app.type("");
   });
 
-  it("never goes over the next prompt without a way back to it", async () => {
+  it("stands aside while the next prompt is written, and is back once that is emptied", async () => {
     await app.type(NEXT);
+    expect(app.pills()).toEqual(["Rewrite"]);
+    await app.type("");
+    expect(app.pills()).toEqual(["Last rewrite"]);
+  });
+
+  it("never goes over a prompt that came while it was read without a way back to it", async () => {
     await app.press("Last rewrite");
+    await app.type(NEXT);
     expect(app.choices()).toEqual(["Rewrite", "Original", "Delete this rewrite", "Put in Composer"]);
     await app.tap("Put in Composer");
     await app.press("Undo");

@@ -83,7 +83,7 @@ describe("rewriting a prompt in place", () => {
     await app.type("");
     expect(app.pills()).toEqual(["Last rewrite"]);
     await app.type("next prompt");
-    expect(app.pills()).toEqual(["Rewrite", "Last rewrite"]);
+    expect(app.pills()).toEqual(["Rewrite"]);
     await app.press("Rewrite");
     expect(app.modelCalls[1]!.prompt).toContain("next prompt");
   });
@@ -278,7 +278,7 @@ describe("nothing is lost, and nothing runs twice", () => {
     await app.type("");
     await app.open("agent-1");
     await app.type("n");
-    expect(app.pills()).toEqual(["Rewrite", "Last rewrite"]);
+    expect(app.pills()).toEqual(["Rewrite"]);
   });
 
   it("starts over on a new prompt that only happens to have the old one's single word in it", async () => {
@@ -289,7 +289,7 @@ describe("nothing is lost, and nothing runs twice", () => {
     await app.type("");
     await app.open("agent-1");
     await app.type("add a prefix to the invoice number");
-    expect(app.pills()).toEqual(["Rewrite", "Last rewrite"]);
+    expect(app.pills()).toEqual(["Rewrite"]);
   });
 
   it("picks up a rewrite that finished while the phone was away", async () => {
