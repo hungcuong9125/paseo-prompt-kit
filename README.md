@@ -21,6 +21,8 @@ paseo plugin add npm:paseo-prompt-kit
 paseo plugin ls
 ```
 
+PromptKit is also in [Paseo's plugin directory](https://paseo.sh/plugins/hungcuong9125/prompt-kit): find it among the plugins in the app and press **Install**. A new version arrives there after Paseo has reviewed it.
+
 A plugin is trusted code: its server part runs unsandboxed on the machine that runs the Paseo daemon.
 
 <details>
@@ -29,13 +31,13 @@ A plugin is trusted code: its server part runs unsandboxed on the machine that r
 Pin a release from npm:
 
 ```bash
-paseo plugin add npm:paseo-prompt-kit@0.9.1
+paseo plugin add npm:paseo-prompt-kit@0.9.2
 ```
 
 Install from Git. `--ref` picks the first branch, tag or commit; a later `paseo plugin update prompt-kit` follows the repository's default branch:
 
 ```bash
-paseo plugin install hungcuong9125/paseo-prompt-kit --ref v0.9.1
+paseo plugin install hungcuong9125/paseo-prompt-kit --ref v0.9.2
 ```
 
 Install from a folder:
@@ -60,7 +62,7 @@ paseo plugin logs prompt-kit
 
 With the default settings, PromptKit uses the CLI and model of the agent you are talking to. That CLI must be on the daemon's `PATH`; `claude`, `codex`, `pi` and `opencode` are supported. To use an API instead, see [Settings](#settings).
 
-1. Write a prompt to a running agent and press the **Rewrite** pill above the Composer.
+1. Write a prompt to a running agent and press the **Rewrite** pill above the Composer. It is green while the rewrite runs.
 2. The rewrite takes the place of your text. If it fails or is refused, your text stays, a message says why, and **Try again** is there.
 3. Read it, change what you like, and send it yourself.
 
@@ -124,6 +126,8 @@ Choose how the rewrite runs:
 For an API, pick an endpoint, say where its key is, press **Test**, choose a model and save.
 
 **Output language** is **Same as the prompt** unless you change it. It can also translate your prompt into English, Tiếng Việt, 日本語, 中文, 한국어, Español, Français or Deutsch, or [a language you add](https://github.com/hungcuong9125/paseo-prompt-kit/blob/main/docs/guides/output-languages.md). An answer clearly in the wrong language is refused and your draft is kept.
+
+**Highlight a running rewrite**, under **Appearance**, switches off the green pill and its moving light.
 
 Every setting, endpoint example and error code is in the [settings reference](https://github.com/hungcuong9125/paseo-prompt-kit/blob/main/docs/SETTINGS.md).
 
