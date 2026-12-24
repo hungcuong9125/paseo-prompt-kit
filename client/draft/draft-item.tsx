@@ -4,7 +4,7 @@ import { Action, Modal, useToast } from "@getpaseo/plugin/client/ui";
 import { PLUGIN_ICON } from "../icon.js";
 import { Panel } from "../panel/panel.js";
 import { enabledActions, type PromptKitClient } from "../prompt-kit-client.js";
-import { asItStands, type Job } from "../rewrite/job.js";
+import { asItStands, changedSince, stillFits, type Job } from "../rewrite/job.js";
 import { useMemory } from "../rewrite/memory.js";
 import type { Seat } from "../rewrite/rewrites.js";
 import { seconds, useWait, type Wait } from "../rewrite/timing.js";
@@ -34,6 +34,9 @@ function doorOf(job: Job | null, wait: Wait | null, prompt: string, blocked: str
   }
   const blank = prompt.trim() === "";
   if (job?.phase === "ready") {
+    if (changedSince(job, prompt)) {
+      return { title: "Rewrite, undo or read", detail: "You changed the text since", icon: "idle", opens: true };
+    }
     if (job.placed === "rewrite") {
       return { title: "Undo or read the rewrite", detail: "Both versions are kept", icon: "idle", opens: true };
     }
@@ -108,12 +111,12 @@ export function createDraftItem(client: PromptKitClient) {
     const press = async () => {
       if (offered.status === "unknown" && job === null) throw new Error(offered.reason);
       await seats.hold(composer, seatId);
-      if (job?.phase === "ready" && job.why === "away" && job.original === prompt) rewrites.put(seatId, "rewrite");
+      if (stillFits(job, prompt)) rewrites.put(seatId, "rewrite");
       const fresh = job === null || (job.phase === "ready" && job.why === "cleared" && prompt.trim() !== "");
       if (!fresh) return setOpen("job");
       const only = actions.length === 1 ? actions[0] : undefined;
       if (only === undefined) return setOpen("chooser");
-      rewrites.start(seat, only.id, false);
+      rewrites.start(seat, only.id);
       habits.chose(only.id);
       if (layout.compact) setOpen("job");
     };
@@ -146,6 +149,7 @@ export function createDraftItem(client: PromptKitClient) {
                 key={open}
                 client={client}
                 theme={theme}
+                compact={layout.compact}
                 seat={seat}
                 prompt={prompt}
                 opensOn={open}

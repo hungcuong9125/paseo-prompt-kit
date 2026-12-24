@@ -7,6 +7,11 @@ export interface PartProps {
   readonly theme: PluginTheme;
 }
 
+export interface SizedProps extends PartProps {
+  /** Whether it is drawn on a phone. */
+  readonly compact: boolean;
+}
+
 export const EDGE = 16;
 
 export function Heading({ theme, children }: PartProps & { children: ReactNode }) {
@@ -30,14 +35,18 @@ export function Note({ theme, children }: PartProps & { children: ReactNode }) {
   );
 }
 
-/** One thumb-sized button; the main one of a pair takes the accent colour. */
-export function BigButton({
+/** As tall as a thumb on a phone, as Paseo's own buttons elsewhere. */
+export const controlHeight = (compact: boolean): number => (compact ? 44 : 32);
+
+/** A button as wide as its label; the main one of a pair takes the accent colour. */
+export function Button({
   theme,
+  compact,
   label,
   icon,
   main = false,
   onPress,
-}: PartProps & { label: string; icon?: string; main?: boolean; onPress(): void }) {
+}: SizedProps & { label: string; icon?: string; main?: boolean; onPress(): void }) {
   const { accent, accentForeground, foreground, surface2, border } = theme.colors;
   const color = main ? accentForeground : foreground;
   return (
@@ -45,25 +54,48 @@ export function BigButton({
       accessibilityRole="button"
       onPress={onPress}
       style={({ pressed }) => ({
-        flex: 1,
-        minHeight: 52,
-        paddingHorizontal: 10,
+        flexShrink: 1,
+        minHeight: controlHeight(compact),
+        paddingHorizontal: 12,
         paddingVertical: 4,
-        borderRadius: 12,
+        borderRadius: compact ? 10 : 8,
         borderWidth: 1,
         borderColor: main ? accent : border,
         flexDirection: "row",
         alignItems: "center",
         justifyContent: "center",
-        gap: 8,
+        gap: 6,
         backgroundColor: main ? accent : surface2,
         opacity: pressed ? 0.7 : 1,
       })}
     >
-      {icon === undefined ? null : <Icon name={icon} size={16} color={color} />}
-      <Text style={{ color, fontSize: 15, lineHeight: 18, fontWeight: "500", textAlign: "center", flexShrink: 1 }}>
+      {icon === undefined ? null : <Icon name={icon} size={14} color={color} />}
+      <Text style={{ color, fontSize: compact ? 14 : 13, lineHeight: 18, fontWeight: "500", textAlign: "center", flexShrink: 1 }}>
         {label}
       </Text>
+    </Pressable>
+  );
+}
+
+/** A quiet button that is only its icon, at the far end from the others so that no thumb hits it by mistake. */
+export function IconButton({ theme, compact, label, icon, onPress }: SizedProps & { label: string; icon: string; onPress(): void }) {
+  const side = controlHeight(compact);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        width: side,
+        height: side,
+        marginRight: "auto",
+        borderRadius: compact ? 10 : 8,
+        alignItems: "center",
+        justifyContent: "center",
+        backgroundColor: pressed ? theme.colors.surface2 : "transparent",
+      })}
+    >
+      <Icon name={icon} size={compact ? 18 : 16} color={theme.colors.foregroundMuted} />
     </Pressable>
   );
 }
@@ -80,5 +112,9 @@ export function WithFooter({ children, footer }: { children: ReactNode; footer: 
 
 /** Stays under the thumb while what is above it scrolls. */
 export function Footer({ children }: { children: ReactNode }) {
-  return <View style={{ flexDirection: "row", gap: 10, paddingHorizontal: EDGE, paddingVertical: 12 }}>{children}</View>;
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 8, paddingHorizontal: EDGE, paddingVertical: 10 }}>
+      {children}
+    </View>
+  );
 }

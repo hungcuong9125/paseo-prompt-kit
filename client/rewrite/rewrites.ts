@@ -14,6 +14,7 @@ import {
   emptied,
   fail,
   finish,
+  outOfReach,
   put,
   stop,
   type FailedJob,
@@ -57,14 +58,16 @@ export interface Rewrites {
   entries(): readonly (readonly [seatId: string, job: Job])[];
   subscribe(listener: (seatId: string) => void): () => void;
   /**
-   * Rewrites the Composer's text or, with `again`, the original of the rewrite it holds.
+   * Rewrites the Composer's text, or the original once more while its rewrite is there untouched.
    * Throws, with a message for the person, when there is nothing to rewrite here.
    */
-  start(seat: Seat, actionId: string, again: boolean): void;
+  start(seat: Seat, actionId: string): void;
   /** `onStopped` runs once that is certain. */
   stop(seatId: string, onStopped: (stopped: Stopped) => void): void;
   /** Puts a failure away. */
   dismiss(seatId: string): void;
+  /** Deletes a finished rewrite and its original, here and on the device. The Composer keeps its text. */
+  remove(seatId: string): void;
   put(seatId: string, version: Version): void;
   /** The Composer was sent or emptied. */
   cleared(seatId: string): void;
@@ -131,7 +134,7 @@ export function createRewrites(client: Host, { tell, onRewritten }: RewritesOpti
       composer?.setPrompt(done.rewrite);
       return done;
     } catch {
-      return { ...done, placed: "none", why: "away" };
+      return outOfReach(done, job.snapshot);
     }
   }
 
@@ -200,13 +203,13 @@ export function createRewrites(client: Host, { tell, onRewritten }: RewritesOpti
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    start(seat, actionId, again) {
+    start(seat, actionId) {
       const previous = jobs.get(seat.id) ?? null;
       if (previous?.phase === "running" || previous?.phase === "stopping") return;
       const composer = composerOf(seat.id);
       if (composer === null) throw new Error("This prompt can't be reached right now.");
       const id = newJobId();
-      const job = begin(previous, { id, actionId, again, text: composer.prompt, startedAt: Date.now() });
+      const job = begin(previous, { id, actionId, text: composer.prompt, startedAt: Date.now() });
       if (job.source.trim() === "") throw new Error("Write a prompt first.");
       if (job.source.length > MAX_PROMPT_CHARS) {
         throw new Error(`This prompt is too long to rewrite (over ${MAX_PROMPT_CHARS} characters).`);
@@ -240,6 +243,9 @@ export function createRewrites(client: Host, { tell, onRewritten }: RewritesOpti
     dismiss(seatId) {
       const job = jobs.get(seatId);
       if (job?.phase === "failed") change(seatId, beforeIt(job));
+    },
+    remove(seatId) {
+      if (jobs.get(seatId)?.phase === "ready") change(seatId, null);
     },
     put(seatId, version) {
       const job = jobs.get(seatId);

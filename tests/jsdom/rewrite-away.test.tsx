@@ -53,7 +53,7 @@ describe("when the app is closed", () => {
     await app.settle(100);
     await app.kill();
     await app.reopen();
-    expect(app.pills()).toEqual(["Undo", "Read"]);
+    expect(app.pills()).toEqual(["Rewrite", "Undo", "Read"]);
     await app.press("Undo");
     expect(app.text()).toBe(DRAFT);
     await app.press("Redo");

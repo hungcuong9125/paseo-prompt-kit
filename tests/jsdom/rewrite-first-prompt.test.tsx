@@ -51,7 +51,7 @@ describe.each(["draft", "new-workspace"] as const)("the first prompt of an agent
     await app.answer(REWRITE);
     expect(app.text()).toBe(REWRITE);
     expect(app.sheet()).toContain(REWRITE);
-    await app.tap("Edit in Composer");
+    await app.tap("Edit");
     expect(app.sheet()).toBeNull();
     expect(app.focused()).toBe(context);
   });
@@ -63,7 +63,7 @@ describe.each(["draft", "new-workspace"] as const)("the first prompt of an agent
     await app.closeAgentSettings();
     await app.type(`${REWRITE} Keep it small.`);
     await app.openAgentSettings();
-    expect(app.control()).toBe("Undo or read the rewrite: Both versions are kept");
+    expect(app.control()).toBe("Rewrite, undo or read: You changed the text since");
     await app.pressControl();
     await app.tap("Original");
     await app.tap("Put original back");

@@ -21,6 +21,8 @@ const readySchema = z.object({
   rewrite: z.string(),
   placed: z.enum(["original", "rewrite", "none"]),
   why: z.enum(["typed", "away", "cleared"]).nullable(),
+  edited: z.boolean(),
+  replaces: z.string().nullable(),
 });
 const jobSchema = z.discriminatedUnion("phase", [
   readySchema,
@@ -30,7 +32,6 @@ const jobSchema = z.discriminatedUnion("phase", [
     actionId: z.string(),
     source: z.string(),
     snapshot: z.string(),
-    again: z.boolean(),
     startedAt: z.number(),
     limitMs: z.number().nullable(),
     prev: readySchema.nullable(),
@@ -39,7 +40,6 @@ const jobSchema = z.discriminatedUnion("phase", [
     phase: z.literal("failed"),
     actionId: z.string(),
     snapshot: z.string(),
-    again: z.boolean(),
     error: rewriteErrorSchema,
     limitMs: z.number().nullable(),
     prev: readySchema.nullable(),

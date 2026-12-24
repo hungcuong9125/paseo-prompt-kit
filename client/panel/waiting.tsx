@@ -1,7 +1,7 @@
 import { ActivityIndicator, Text, View } from "react-native";
 import type { RunningJob } from "../rewrite/job.js";
 import { seconds, useWait } from "../rewrite/timing.js";
-import { BigButton, EDGE, Heading, Muted, Note, WithFooter, type PartProps } from "./parts.js";
+import { Button, EDGE, Heading, Muted, Note, WithFooter, type PartProps, type SizedProps } from "./parts.js";
 
 const percent = (part: number, whole: number): `${number}%` => `${Math.min(100, (part / whole) * 100)}%`;
 
@@ -46,12 +46,13 @@ function noteFor(wait: { slow: boolean; unreachable: boolean }, limitMs: number 
 /** The wait, up close. `onCarryOn` is null where only this panel can carry it. */
 export function Waiting({
   theme,
+  compact,
   job,
   actionTitle,
   usualMs,
   onStop,
   onCarryOn,
-}: PartProps & {
+}: SizedProps & {
   job: RunningJob;
   actionTitle: string;
   usualMs: number | null;
@@ -63,8 +64,8 @@ export function Waiting({
   const { foreground, foregroundMuted } = theme.colors;
   const buttons = (
     <>
-      <BigButton theme={theme} icon="Square" label="Stop" onPress={onStop} />
-      {onCarryOn === null ? null : <BigButton theme={theme} main label="Carry on" onPress={onCarryOn} />}
+      <Button theme={theme} compact={compact} icon="Square" label="Stop" onPress={onStop} />
+      {onCarryOn === null ? null : <Button theme={theme} compact={compact} main label="Carry on" onPress={onCarryOn} />}
     </>
   );
   return (

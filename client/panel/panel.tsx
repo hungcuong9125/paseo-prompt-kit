@@ -8,13 +8,14 @@ import type { Seat } from "../rewrite/rewrites.js";
 import { useStop } from "../rewrite/use-stop.js";
 import { Chooser } from "./chooser.js";
 import { Failure } from "./failure.js";
-import { BigButton, EDGE, Heading, Note, WithFooter } from "./parts.js";
+import { Button, EDGE, Heading, Note, WithFooter } from "./parts.js";
 import { Reader } from "./reader.js";
 import { Waiting } from "./waiting.js";
 
 export interface PanelProps {
   readonly client: PromptKitClient;
   readonly theme: PluginTheme;
+  readonly compact: boolean;
   readonly seat: Seat;
   /** The Composer now, null when it can't be reached. */
   readonly prompt: string | null;
@@ -27,17 +28,17 @@ export interface PanelProps {
 }
 
 /** Everything about one seat's rewrite that needs more room than a pill. */
-export function Panel({ client, theme, seat, prompt, opensOn, carriesWait, close, edit }: PanelProps) {
+export function Panel({ client, theme, compact, seat, prompt, opensOn, carriesWait, close, edit }: PanelProps) {
   const { rewrites, choices, habits, watched } = client;
   const job = asItStands(useSyncExternalStore(rewrites.subscribe, () => rewrites.get(seat.id)), prompt);
   useSyncExternalStore(choices.subscribe, choices.get);
-  const [choosing, choose] = useState<{ again: boolean } | null>(opensOn === "chooser" ? { again: false } : null);
+  const [choosing, choose] = useState(opensOn === "chooser");
   const toast = useToast();
   const stop = useStop(client, seat.id);
   const actions = enabledActions(client);
 
   useLayoutEffect(() => watched.enter(seat.id), [watched, seat.id]);
-  const nothingLeft = job === null && choosing === null;
+  const nothingLeft = job === null && !choosing;
   useEffect(() => {
     if (nothingLeft) close();
   }, [nothingLeft]);
@@ -49,26 +50,26 @@ export function Panel({ client, theme, seat, prompt, opensOn, carriesWait, close
       toast.error(error instanceof Error ? error.message : String(error));
     }
   }
-  const start = (actionId: string, again: boolean) =>
+  const start = (actionId: string) =>
     attempt(() => {
-      rewrites.start(seat, actionId, again);
+      rewrites.start(seat, actionId);
       habits.chose(actionId);
-      if (carriesWait) choose(null);
+      if (carriesWait) choose(false);
       else close();
     });
-  const pick = (again: boolean) => {
+  const pick = () => {
     const only = actions.length === 1 ? actions[0] : undefined;
-    if (only === undefined) choose({ again });
-    else start(only.id, again);
+    if (only === undefined) choose(true);
+    else start(only.id);
   };
 
-  if (choosing !== null) {
+  if (choosing) {
     return (
       <Chooser
         theme={theme}
         actions={actions}
         lastActionId={habits.get().lastActionId}
-        onChoose={(actionId) => start(actionId, choosing.again)}
+        onChoose={start}
       />
     );
   }
@@ -79,6 +80,7 @@ export function Panel({ client, theme, seat, prompt, opensOn, carriesWait, close
       return (
         <Waiting
           theme={theme}
+          compact={compact}
           job={job}
           actionTitle={actions.find(({ id }) => id === job.actionId)?.title ?? ""}
           usualMs={habits.usualMs()}
@@ -91,7 +93,7 @@ export function Panel({ client, theme, seat, prompt, opensOn, carriesWait, close
       );
     case "stopping":
       return (
-        <WithFooter footer={<BigButton theme={theme} label="Close" onPress={close} />}>
+        <WithFooter footer={<Button theme={theme} compact={compact} label="Close" onPress={close} />}>
           <View style={{ paddingHorizontal: EDGE, paddingVertical: 12 }}>
             <Heading theme={theme}>Stopping</Heading>
           </View>
@@ -102,22 +104,24 @@ export function Panel({ client, theme, seat, prompt, opensOn, carriesWait, close
       return (
         <Failure
           theme={theme}
+          compact={compact}
           job={job}
-          onOther={actions.length > 1 ? () => choose({ again: job.again }) : null}
+          onOther={actions.length > 1 ? () => choose(true) : null}
           onLeave={() => {
             rewrites.dismiss(seat.id);
             close();
           }}
-          onRetry={() => start(job.actionId, job.again)}
+          onRetry={() => start(job.actionId)}
         />
       );
     case "ready":
       return (
         <Reader
           theme={theme}
+          compact={compact}
           job={job}
           prompt={prompt}
-          onAgain={(newText) => pick(!newText)}
+          onAgain={actions.length === 0 ? null : pick}
           onPut={(version) =>
             attempt(() => {
               rewrites.put(seat.id, version);
@@ -125,7 +129,12 @@ export function Panel({ client, theme, seat, prompt, opensOn, carriesWait, close
               else close();
             })
           }
-          onEdit={edit}
+          onEdit={carriesWait && compact ? edit : null}
+          onDelete={() => {
+            rewrites.remove(seat.id);
+            toast.show("Rewrite deleted. Your Composer is unchanged.");
+            close();
+          }}
         />
       );
   }

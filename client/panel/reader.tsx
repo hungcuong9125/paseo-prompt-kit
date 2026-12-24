@@ -1,20 +1,20 @@
 import { Icon, Markdown, ScrollView } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import { versionText, type ReadyJob, type Version } from "../rewrite/job.js";
-import { BigButton, EDGE, Footer, Note, type PartProps } from "./parts.js";
+import { changedSince, versionText, type ReadyJob, type Version } from "../rewrite/job.js";
+import { Button, controlHeight, EDGE, Footer, IconButton, Note, type SizedProps } from "./parts.js";
 
 const TABS: readonly (readonly [Version, string])[] = [
   ["rewrite", "Rewrite"],
   ["original", "Original"],
 ];
 
-function Tabs({ theme, shown, onShow }: PartProps & { shown: Version; onShow(version: Version): void }) {
+function Tabs({ theme, compact, shown, onShow }: SizedProps & { shown: Version; onShow(version: Version): void }) {
   const { foreground, foregroundMuted, surface0, surface2 } = theme.colors;
   return (
     <View
       accessibilityRole="tablist"
-      style={{ flexDirection: "row", marginHorizontal: EDGE, marginTop: 8, padding: 2, borderRadius: 12, backgroundColor: surface2 }}
+      style={{ flexDirection: "row", marginHorizontal: EDGE, marginTop: 8, padding: 2, borderRadius: compact ? 12 : 9, backgroundColor: surface2 }}
     >
       {TABS.map(([version, label]) => {
         const selected = version === shown;
@@ -26,8 +26,8 @@ function Tabs({ theme, shown, onShow }: PartProps & { shown: Version; onShow(ver
             onPress={() => onShow(version)}
             style={{
               flex: 1,
-              height: 44,
-              borderRadius: 10,
+              height: controlHeight(compact),
+              borderRadius: compact ? 10 : 7,
               alignItems: "center",
               justifyContent: "center",
               backgroundColor: selected ? surface0 : "transparent",
@@ -51,36 +51,49 @@ const WHY_NOT_PLACED = {
 /** Both versions of a finished rewrite, at reading size, with the way from one to the other. */
 export function Reader({
   theme,
+  compact,
   job,
   prompt,
   onAgain,
   onPut,
   onEdit,
-}: PartProps & {
+  onDelete,
+}: SizedProps & {
   job: ReadyJob;
   /** The Composer now, null when it can't be reached. */
   prompt: string | null;
-  /** Rewrites the original once more, or the newer text the person typed since. */
-  onAgain(newText: boolean): void;
+  /** Rewrites the person's latest words. Null when no action is on. */
+  onAgain: (() => void) | null;
   onPut(version: Version): void;
-  onEdit(): void;
+  /** Null where closing this already shows the Composer. */
+  onEdit: (() => void) | null;
+  /** Deletes both versions; the Composer keeps its text. */
+  onDelete(): void;
 }) {
   const [shown, show] = useState<Version>("rewrite");
   const { accent, foreground, foregroundMuted } = theme.colors;
   const text = versionText(job, shown, prompt);
   const here = job.placed === shown;
-  const words = text.trim().split(/\s+/).length;
+  const words = text.split(/\s+/).filter(Boolean).length;
   const blank = (prompt ?? "").trim() === "";
   const left = job.why === "typed" || job.why === "away" ? job.why : null;
   const newText = shown === "rewrite" && left !== null && !blank;
-  const again = (
-    <BigButton theme={theme} label={newText ? "Rewrite new text" : "Rewrite again"} onPress={() => onAgain(newText)} />
+  const look = { theme, compact };
+  const changed = here && prompt !== null && changedSince(job, prompt);
+  // Beside the last rewrite of a sent prompt, the text in the Composer is another one, with its own Rewrite.
+  const again = onAgain === null || (job.why === "cleared" && !blank) ? null : (
+    <Button
+      {...look}
+      main={changed}
+      label={changed ? "Rewrite this text" : newText ? "Rewrite new text" : "Rewrite again"}
+      onPress={onAgain}
+    />
   );
   const where = here ? "In your Composer" : shown === "rewrite" ? "Not in your Composer" : "What you wrote";
 
   return (
     <View style={{ flex: 1, minHeight: 0 }}>
-      <Tabs theme={theme} shown={shown} onShow={show} />
+      <Tabs {...look} shown={shown} onShow={show} />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 16 }}>
         {newText && left !== null ? (
           <View style={{ paddingTop: 12 }}>
@@ -101,20 +114,21 @@ export function Reader({
         </View>
       </ScrollView>
       <Footer>
+        <IconButton {...look} icon="Trash2" label="Delete this rewrite" onPress={onDelete} />
         {here ? (
           <>
+            {onEdit === null ? null : <Button {...look} label="Edit" onPress={onEdit} />}
             {again}
-            <BigButton theme={theme} main label="Edit in Composer" onPress={onEdit} />
           </>
         ) : shown === "rewrite" ? (
           <>
             {again}
-            <BigButton theme={theme} main label="Put in Composer" onPress={() => onPut("rewrite")} />
+            <Button {...look} main label="Put in Composer" onPress={() => onPut("rewrite")} />
           </>
         ) : job.placed === "none" && !blank ? (
-          <BigButton theme={theme} label="Back to the rewrite" onPress={() => show("rewrite")} />
+          <Button {...look} label="Back to the rewrite" onPress={() => show("rewrite")} />
         ) : (
-          <BigButton theme={theme} main label="Put original back" onPress={() => onPut("original")} />
+          <Button {...look} main label="Put original back" onPress={() => onPut("original")} />
         )}
       </Footer>
     </View>

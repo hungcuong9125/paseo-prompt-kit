@@ -182,12 +182,10 @@ describe("reading a rewrite", () => {
     expect(app.pills()).toEqual(["Rewrite", "Redo"]);
   });
 
-  it("goes back to the prompt with the cursor in it", async () => {
+  it("offers only what closing it would not do: another attempt, and deleting it", async () => {
     await app.answer(REWRITE);
     await app.press("Read");
-    await app.tap("Edit in Composer");
-    expect(app.sheet()).toBeNull();
-    expect(app.focused()).toBe("agent-1");
+    expect(app.choices()).toEqual(["Rewrite", "Original", "Delete this rewrite", "Rewrite again"]);
   });
 
   it("rewrites the original once more, not its rewrite, and keeps the way back", async () => {

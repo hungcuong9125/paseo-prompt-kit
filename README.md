@@ -66,7 +66,7 @@ With the default settings, PromptKit uses the CLI and model of the agent you are
 2. The rewrite takes the place of your text. If it fails or is refused, your text stays, a message says why, and **Try again** is there.
 3. Read it, change what you like, and send it yourself.
 
-**Undo** puts your own text back and **Redo** the rewrite. **Read** shows a long rewrite and its original at reading size. **Stop** ends a rewrite that takes too long.
+**Undo** puts your own text back and **Redo** the rewrite. **Read** shows a long rewrite and its original at reading size, with a bin that deletes both. Write on after a rewrite, and **Rewrite** takes the whole text, old and new. **Stop** ends a rewrite that takes too long.
 
 You can keep typing or leave while it runs. Text you changed is never overwritten: the rewrite waits behind **Rewrite ready**. If you open another screen or close the app, the rewrite finishes, and Paseo tells you when it is done.
 

@@ -9,7 +9,7 @@ import { PLUGIN_ICON } from "../icon.js";
 import { Panel, type PanelProps } from "../panel/panel.js";
 import { enabledActions, type PromptKitClient } from "../prompt-kit-client.js";
 import { useMemory } from "../rewrite/memory.js";
-import { asItStands } from "../rewrite/job.js";
+import { asItStands, changedSince, stillFits } from "../rewrite/job.js";
 import type { Seat } from "../rewrite/rewrites.js";
 import { seconds, useWait, type Wait } from "../rewrite/timing.js";
 import { useClearedJob } from "../rewrite/use-cleared-job.js";
@@ -27,7 +27,7 @@ type Opened = ComponentType<PluginComposerPillPopoverProps>;
 /** Panels as components, one pair per seat: Paseo mounts them in its own sheet or popover. */
 function panelsFor(client: PromptKitClient, seat: Seat, agentId: string): Record<PanelProps["opensOn"], Opened> {
   const opening = (opensOn: PanelProps["opensOn"]): Opened =>
-    function RewritePanel({ theme, close }: PluginComposerPillPopoverProps) {
+    function RewritePanel({ theme, layout, close }: PluginComposerPillPopoverProps) {
       const composer = useComposers({ agentId })[0] ?? null;
       const toast = useToast();
       const edit = () => {
@@ -38,6 +38,7 @@ function panelsFor(client: PromptKitClient, seat: Seat, agentId: string): Record
         <Panel
           client={client}
           theme={theme}
+          compact={layout.compact}
           seat={seat}
           prompt={composer?.prompt ?? null}
           opensOn={opensOn}
@@ -67,8 +68,7 @@ export function createRewritePills(client: PromptKitClient) {
     useMemory(memory, host.id);
     useOnScreen(client, agentId);
     useClearedJob(rewrites, agentId, prompt);
-    // It came while this Composer could not be written to; the person changed nothing since.
-    const lands = job?.phase === "ready" && job.why === "away" && job.original === prompt;
+    const lands = stillFits(job, prompt);
     useEffect(() => {
       if (lands) rewrites.put(agentId, "rewrite");
     }, [agentId, lands]);
@@ -77,16 +77,16 @@ export function createRewritePills(client: PromptKitClient) {
     const read = (label: string, icon = "BookOpen") => (
       <ComposerPill key="read" icon={icon} label={label} onPress={() => openPopover(panels.job)} />
     );
-    if (prompt.trim() === "") return job?.phase === "ready" ? read("Last rewrite") : null;
+    if (prompt.trim() === "" && (job === null || job.phase === "ready")) return job && read("Last rewrite");
 
-    const start = (actionId: string, again: boolean) => {
-      rewrites.start(seat, actionId, again);
+    const start = (actionId: string) => {
+      rewrites.start(seat, actionId);
       habits.chose(actionId);
     };
     const pressRewrite = () => {
       if (offered.status === "unknown") return Promise.reject(new Error(offered.reason));
       const [only, ...others] = offered.actions;
-      if (only !== undefined && others.length === 0) start(only.id, false);
+      if (only !== undefined && others.length === 0) start(only.id);
       else openPopover(panels.chooser);
     };
     const rewrite =
@@ -116,7 +116,7 @@ export function createRewritePills(client: PromptKitClient) {
             title={job.error.message}
             onPress={() => openPopover(panels.job)}
           />
-          <ComposerPill key="retry" icon="RotateCw" label="Try again" onPress={() => start(job.actionId, job.again)} />
+          <ComposerPill key="retry" icon="RotateCw" label="Try again" onPress={() => start(job.actionId)} />
         </>
       );
     }
@@ -124,7 +124,8 @@ export function createRewritePills(client: PromptKitClient) {
     if (job.placed === "rewrite") {
       return (
         <>
-          <ComposerPill key="state" icon="Undo2" label="Undo" onPress={() => rewrites.put(agentId, "original")} />
+          {changedSince(job, prompt) ? rewrite : null}
+          <ComposerPill key="undo" icon="Undo2" label="Undo" onPress={() => rewrites.put(agentId, "original")} />
           {read("Read")}
         </>
       );
