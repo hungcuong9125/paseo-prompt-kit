@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 - 2026-12-24
 
 This version rewrites in place on phone, desktop and web through Paseo's own Composer. It needs
 **Paseo 0.21.2 or later**, on the daemon and in every app.
@@ -33,6 +33,7 @@ This version rewrites in place on phone, desktop and web through Paseo's own Com
 - When a rewrite fails or its answer is refused, a message says why at once, and **Try again**
   stands beside the Composer.
 - A saved settings change reaches every open Paseo app at once.
+
 ### Removed
 
 - The `/rewrite` command: write the prompt and press **Rewrite**, or **Rewrite prompt** where

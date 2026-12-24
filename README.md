@@ -2,8 +2,6 @@
 
 Write your prompt the way it comes out. PromptKit rewrites it into a clear message before you send it to your agent in [Paseo](https://github.com/getpaseo/paseo).
 
-![Pressing PromptKit above the Composer: a rough prompt is replaced by a clear one, ready to send](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/promptkit-promo.gif)
-
 - **Still your message.** It stays in your own voice and your language. A question stays a question, and who does what stays the same.
 - **Your details are checked.** PromptKit looks for the file names, paths, URLs, commands, code and model names it recognizes in your draft. If the rewrite lost or changed one, it is refused and your draft stays.
 - **You stay in control.** The rewrite replaces the text in the Composer, and **Undo** brings yours back. PromptKit never sends anything on its own.
@@ -31,13 +29,13 @@ A plugin is trusted code: its server part runs unsandboxed on the machine that r
 Pin a release from npm:
 
 ```bash
-paseo plugin add npm:paseo-prompt-kit@0.8.2
+paseo plugin add npm:paseo-prompt-kit@0.9.0
 ```
 
 Install from Git. `--ref` picks the first branch, tag or commit; a later `paseo plugin update prompt-kit` follows the repository's default branch:
 
 ```bash
-paseo plugin install hungcuong9125/paseo-prompt-kit --ref v0.8.2
+paseo plugin install hungcuong9125/paseo-prompt-kit --ref v0.9.0
 ```
 
 Install from a folder:
