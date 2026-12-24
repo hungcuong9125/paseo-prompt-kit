@@ -6,6 +6,7 @@ import { Children, createElement, useState, useSyncExternalStore, type Component
 import type { PluginIconProps, PluginTheme, SettingsDefinition } from "@getpaseo/plugin";
 import type { PluginClientContext, PluginComposer } from "@getpaseo/plugin/client";
 import type {
+  ActionProps,
   ComposerPillProps,
   SettingsActionProps,
   SettingsInputProps,
@@ -41,8 +42,9 @@ interface NativeProps {
 }
 
 /** The style shorthands React Native has and CSS lacks. */
-function css({ paddingHorizontal: x, paddingVertical: y, marginHorizontal: m, lineHeight, textAlignVertical: _, flex, ...rest }: Record<string, unknown> = {}): CSSProperties {
+function css({ paddingHorizontal: x, paddingVertical: y, marginHorizontal: m, lineHeight, textAlignVertical: _, flex, transform, ...rest }: Record<string, unknown> = {}): CSSProperties {
   return {
+    ...(transform === undefined ? {} : { transform: (transform as object[]).flatMap(Object.entries).map(([name, value]) => `${name}(${value})`).join(" ") }),
     ...(m === undefined ? {} : { marginLeft: m, marginRight: m }),
     ...(lineHeight === undefined ? {} : { lineHeight: `${String(lineHeight)}px` }),
     ...(x === undefined ? {} : { paddingLeft: x, paddingRight: x }),
@@ -93,12 +95,23 @@ const Shape = ({ path, size = 14, color = c.foregroundMuted }: { path: string; s
 );
 const CIRCLE = "M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20";
 
-/** The Lucide shapes of the icons in the pictures; the app has them all. */
+/** The shapes in Lucide 1.50, which Paseo 0.22 draws, of the icons in the pictures; the app has them all. */
 const LUCIDE: Readonly<Record<string, string>> = {
-  BookOpen: "M12 7v14M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z",
+  ArrowUp: "m5 12 7-7 7 7M12 19V5",
+  AudioLines: "M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3",
+  BookOpen:
+    "M12 5v16M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z",
+  Bot: "M12 8V4H8M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2zM2 14h2M20 14h2M15 13v2M9 13v2",
+  Brain:
+    "M12 18V5M15 13a4.17 4.17 0 0 1-3-4 4.17 4.17 0 0 1-3 4M17.598 6.5A3 3 0 1 0 12 5a3 3 0 1 0-5.598 1.5M17.997 5.125a4 4 0 0 1 2.526 5.77M18 18a4 4 0 0 0 2-7.464M19.967 17.483A4 4 0 1 1 12 18a4 4 0 1 1-7.967-.517M6 18a4 4 0 0 1-2-7.464M6.003 5.125a4 4 0 0 0-2.526 5.77",
+  ChevronDown: "m6 9 6 6 6-6",
+  Mic: "M12 19v3M19 10v2a7 7 0 0 1-14 0v-2M12 2a3 3 0 0 1 3 3v7a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3z",
+  Plus: "M5 12h14M12 5v14",
+  Redo2: "m15 14 5-5-5-5M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13",
   RotateCw: "M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8M21 3v5h-5",
   Sparkles:
-    "M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0zM20 3v4M22 5h-4M4 17v2M5 18H3",
+    "M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594zM20 2v4M22 4h-4M4 18a2 2 0 1 0 0 4a2 2 0 1 0 0-4",
+  Square: "M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z",
   TriangleAlert: "m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3M12 9v4M12 17h.01",
   Trash2: "M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M10 11v6M14 11v6",
   CircleCheck: `${CIRCLE}M9 12l2 2 4-4`,
@@ -129,15 +142,36 @@ export const ComposerPill = ({ icon, label, onPress }: ComposerPillProps) => {
 const undrawn = (name: string) => () => {
   throw new Error(`the stand-in host has no ${name}`);
 };
-export const Action = undrawn("Action");
-/** On screen only while a rewrite runs, never in a picture. */
-export const ActivityIndicator = () => null;
+/** A plugin's button among the Composer's own controls; the title is its tooltip. */
+export const Action = ({ title, icon, disabled, onPress }: ActionProps) => {
+  const Drawn = icon as ComponentType<PluginIconProps>;
+  return (
+    <button
+      type="button"
+      aria-label={title}
+      disabled={disabled}
+      onClick={() => void onPress({})}
+      style={{ width: 28, height: 28, padding: 0, border: 0, borderRadius: 14, alignItems: "center", justifyContent: "center", opacity: disabled ? 0.5 : 1 }}
+    >
+      {typeof icon === "string" ? <Icon name={icon} size={16} /> : <Drawn size={16} color={c.foregroundMuted} />}
+    </button>
+  );
+};
+/** React Native's small spinner, as it is drawn on the web. */
+export const ActivityIndicator = ({ color, style }: NativeProps & { color: string }) => (
+  <div style={css(style)}>
+    <svg width={20} height={20} viewBox="0 0 32 32" fill="none" stroke={color} strokeWidth="4" style={{ display: "block", animation: "turn 0.75s linear infinite" }}>
+      <circle cx="16" cy="16" r="14" opacity="0.2" />
+      <circle cx="16" cy="16" r="14" strokeDasharray="80" strokeDashoffset="60" />
+    </svg>
+  </div>
+);
 export const Markdown = ({ children }: { children: string }) => (
   <div style={{ fontSize: 16, lineHeight: "25px", whiteSpace: "pre-wrap" }}>{children}</div>
 );
-export const Modal = undrawn("Modal");
+const OpenModal = undrawn("open Modal");
+export const Modal = Object.assign(({ open }: { open: boolean }) => (open ? OpenModal() : null), { Content: OpenModal });
 export const ScrollView = ({ children }: { children: ReactNode }) => <div className="view">{children}</div>;
-export const useComposer = undrawn("useComposer");
 
 export const SettingsSection = ({ title, info, trailing, children }: SettingsSectionProps) => (
   <section data-section={title} style={{ marginBottom: 16 }}>
@@ -238,7 +272,7 @@ const toastApi = {
 };
 export const useToast = () => toastApi;
 
-/** What the plugin reads from the app: a settings document and the daemon's answers, both set by a picture. */
+/** What the plugin reads from the app: a settings document and the daemon's answers, now or later, both set by a picture. */
 export const daemon: { settings: unknown; answer(name: string, input: unknown): unknown } = {
   settings: null,
   answer: () => ({}),
@@ -288,6 +322,19 @@ export function useComposers({ agentId }: { agentId: string }) {
   return [composer(agentId)];
 }
 
+/** The id that the one Composer without an agent keeps its prompt under. */
+export const NO_AGENT = "no-agent";
+const metadata: Record<string, unknown> = {};
+export function useComposer() {
+  useComposers({ agentId: NO_AGENT });
+  return {
+    ...composer(NO_AGENT),
+    context: "draft",
+    agent: { provider: "example", model: "example-large", thinking: null, metadata },
+    setMetadata: async (patch: object) => void Object.assign(metadata, patch),
+  } as unknown as PluginComposer;
+}
+
 export const parts = new Map<string, ComponentType<never>>();
 const keep = ({ id, Component }: { id: string; Component: ComponentType<never> }) => {
   parts.set(id, Component);
@@ -298,12 +345,12 @@ const keep = ({ id, Component }: { id: string; Component: ComponentType<never> }
 export const client = {
   rpc: async ({ name }: { name: string }, input: unknown) => daemon.answer(name, input),
   subscribe({ name }: { name: string }, input: unknown, onEvent: (event: unknown) => void) {
-    queueMicrotask(() => onEvent(daemon.answer(name, input)));
+    void Promise.resolve(daemon.answer(name, input)).then(onEvent);
     return Object.assign(() => {}, { ready: Promise.resolve() });
   },
   composers: ({ agentId }: { agentId: string }) => [composer(agentId)],
   addComposerPillItem: ({ Component }: { Component: ComponentType<never> }) => keep({ id: "pills", Component }),
   addSettingsScreen: ({ Component }: { Component: ComponentType<never> }) => keep({ id: "settings", Component }),
-  addComposerItem: () => () => {},
+  addComposerItem: ({ Component }: { Component: ComponentType<never> }) => keep({ id: "draft", Component }),
   addNewWorkspaceItem: () => () => {},
 } as unknown as PluginClientContext;

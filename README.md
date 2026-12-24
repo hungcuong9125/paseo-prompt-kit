@@ -2,9 +2,9 @@
 
 Write your prompt the way it comes out. PromptKit rewrites it into a clear message before you send it to your agent in [Paseo](https://github.com/getpaseo/paseo).
 
-![Pressing PromptKit above the Composer: a rough prompt is replaced by a clear one, ready to send](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/promptkit-promo.gif)
+![A rough prompt is typed to an agent. Pressing Rewrite above the Composer replaces it with a clear one; Undo brings the rough text back, Redo the rewrite, and Send sends it. Then the first prompt of a new agent is rewritten with the PromptKit icon beside the model](https://raw.githubusercontent.com/hungcuong9125/paseo-prompt-kit/main/docs/images/promptkit-rewrite-in-place.gif)
 
-*Recorded with an earlier version: the button is now called **Rewrite**, and the `/rewrite` command shown in the second half is gone.*
+*On desktop and web. On a phone, the first prompt of a new agent is rewritten from [another place](#first-use).*
 
 - **Still your message.** It stays in your own voice and your language. A question stays a question, and who does what stays the same.
 - **Your details are checked.** PromptKit looks for the file names, paths, URLs, commands, code and model names it recognizes in your draft. If the rewrite lost or changed one, it is refused and your draft stays.
